@@ -89,17 +89,50 @@ public class PaymentService : IPaymentService
         return payment;
     }
 
-    public Task<Payment> ProcessPaymentAsync(int bookingId, decimal amount)
-    {
-        throw new NotImplementedException();
-    }
-
     public Task<Payment?> GetByBookingIdAsync(int bookingId)
     {
         return _db.Payments.AsNoTracking()
             .Where(p => p.BookingId == bookingId)
             .OrderByDescending(p => p.CreatedAt)
             .FirstOrDefaultAsync();
+    }
+
+    // Saga-kompensation: booking annulleret -> pengene tilbage.
+    // Idempotent: kaldes den to gange for samme booking, sker der kun én refund.
+    public async Task<Payment?> RefundAsync(int bookingId, decimal refundAmount)
+    {
+        var payment = await FindSucceededAsync(bookingId);
+        if (payment is null)
+        {
+            // Allerede refunderet, eller aldrig betalt -> intet at gøre (idempotent).
+            return await _db.Payments.AsNoTracking()
+                .FirstOrDefaultAsync(p => p.BookingId == bookingId && p.Status == PaymentStatus.Refunded);
+        }
+
+        // Man kan aldrig få mere tilbage end man har betalt.
+        var amount = Math.Clamp(refundAmount, 0m, payment.Amount);
+        var now = DateTime.UtcNow;
+
+        // Atomisk: kun den første af to samtidige refunds ændrer rækken (WHERE Status = Succeeded).
+        var updated = await _db.Payments
+            .Where(p => p.Id == payment.Id && p.Status == PaymentStatus.Succeeded)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(p => p.Status, PaymentStatus.Refunded)
+                .SetProperty(p => p.RefundedAmount, amount)
+                .SetProperty(p => p.RefundedAt, now));
+
+        if (updated == 1)
+        {
+            // Simuleret gateway-refund. Med rigtig udbyder (Stripe) kaldes deres refund-API her.
+            await _eventPublisher.PublishPaymentRefundedAsync(new PaymentRefundedEvent
+            {
+                BookingId = bookingId,
+                PaymentId = payment.Id,
+                RefundedAmount = amount
+            });
+        }
+
+        return await _db.Payments.AsNoTracking().FirstAsync(p => p.Id == payment.Id);
     }
 
     private Task<Payment?> FindByIdempotencyKeyAsync(string idempotencyKey) =>

@@ -16,4 +16,8 @@ public class Payment
 
     // Sendes af klienten i headeren "Idempotency-Key". Samme nøgle = samme betaling.
     public string? IdempotencyKey { get; set; }
+    
+    // Sættes ved refund.
+    public decimal? RefundedAmount { get; set; }
+    public DateTime? RefundedAt { get; set; }
 }

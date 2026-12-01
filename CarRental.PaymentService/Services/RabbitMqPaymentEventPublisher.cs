@@ -18,4 +18,7 @@ public class RabbitMqPaymentEventPublisher : IPaymentEventPublisher
 
     public Task PublishPaymentFailedAsync(PaymentFailedEvent paymentFailed) =>
         _publisher.PublishAsync(MessagingTopology.RoutingKeys.PaymentFailed, paymentFailed);
+
+    public Task PublishPaymentRefundedAsync(PaymentRefundedEvent paymentRefunded) =>
+        _publisher.PublishAsync(MessagingTopology.RoutingKeys.PaymentRefunded, paymentRefunded);
 }

@@ -7,6 +7,10 @@ using PaymentSvc = CarRental.PaymentService.Services.PaymentService;
 
 namespace CarRental.PaymentService.Tests;
 
+// Unit tests af betalingslogikken. Databasen er InMemory og RabbitMQ er en fake,
+// så testene er hurtige og kræver ingen Docker.
+// NB: InMemory understøtter ikke ExecuteUpdateAsync, så RefundAsync testes
+// mod en rigtig PostgreSQL (Testcontainers) i en separat integrationstest.
 [TestFixture]
 public class PaymentServiceTests
 {
@@ -27,6 +31,8 @@ public class PaymentServiceTests
         _sut = new PaymentSvc(new PaymentDbContext(options), _events);
     }
 
+    // ---------- Betaling ----------
+
     [Test]
     public async Task ProcessPayment_Succeeds_PublishesPaymentSucceededEvent()
     {
@@ -39,17 +45,6 @@ public class PaymentServiceTests
         Assert.That(_events.Succeeded[0].PaymentId, Is.EqualTo(payment.Id));
         Assert.That(_events.Succeeded[0].Amount, Is.EqualTo(1197m));
         Assert.That(_events.Failed, Is.Empty);
-    }
-
-    [Test]
-    public async Task ProcessPayment_SameBookingTwice_ChargesOnlyOnce()
-    {
-        // Krav: samme booking betales aldrig to gange.
-        var first = await _sut.ProcessPaymentAsync(bookingId: 1, amount: 500m);
-        var second = await _sut.ProcessPaymentAsync(bookingId: 1, amount: 500m);
-
-        Assert.That(second.Id, Is.EqualTo(first.Id));
-        Assert.That(_events.Succeeded, Has.Count.EqualTo(1));
     }
 
     [Test]
@@ -69,6 +64,51 @@ public class PaymentServiceTests
 
         Assert.That(payment.ProcessedAt, Is.Not.Null);
     }
+
+    // ---------- Idempotens ----------
+
+    [Test]
+    public async Task ProcessPayment_SameBookingTwice_ChargesOnlyOnce()
+    {
+        // Krav: samme booking betales aldrig to gange.
+        var first = await _sut.ProcessPaymentAsync(bookingId: 1, amount: 500m);
+        var second = await _sut.ProcessPaymentAsync(bookingId: 1, amount: 500m);
+
+        Assert.That(second.Id, Is.EqualTo(first.Id));
+        Assert.That(_events.Succeeded, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task ProcessPayment_SameIdempotencyKeyTwice_ReturnsSamePayment()
+    {
+        // Dobbeltklik eller retry efter timeout: samme request sendes igen.
+        var first = await _sut.ProcessPaymentAsync(bookingId: 1, amount: 500m, idempotencyKey: "key-1");
+        var second = await _sut.ProcessPaymentAsync(bookingId: 1, amount: 500m, idempotencyKey: "key-1");
+
+        Assert.That(second.Id, Is.EqualTo(first.Id));
+        Assert.That(_events.Succeeded, Has.Count.EqualTo(1), "kun ét event, ingen dobbelt sideeffekt");
+    }
+
+    [Test]
+    public async Task ProcessPayment_SameKey_ReturnsOriginal_EvenIfBodyDiffers()
+    {
+        // Nøglen identificerer requesten. Et retry med samme nøgle får det oprindelige svar.
+        var first = await _sut.ProcessPaymentAsync(bookingId: 1, amount: 500m, idempotencyKey: "key-1");
+        var retry = await _sut.ProcessPaymentAsync(bookingId: 1, amount: 999m, idempotencyKey: "key-1");
+
+        Assert.That(retry.Id, Is.EqualTo(first.Id));
+        Assert.That(retry.Amount, Is.EqualTo(500m));
+    }
+
+    [Test]
+    public async Task ProcessPayment_StoresIdempotencyKey()
+    {
+        var payment = await _sut.ProcessPaymentAsync(bookingId: 1, amount: 500m, idempotencyKey: "key-abc");
+
+        Assert.That(payment.IdempotencyKey, Is.EqualTo("key-abc"));
+    }
+
+    // ---------- Opslag ----------
 
     [Test]
     public async Task GetByBookingId_ReturnsThePayment()
@@ -92,6 +132,7 @@ public class FakePaymentEventPublisher : IPaymentEventPublisher
 {
     public List<PaymentSucceededEvent> Succeeded { get; } = new();
     public List<PaymentFailedEvent> Failed { get; } = new();
+    public List<PaymentRefundedEvent> Refunded { get; } = new();
 
     public Task PublishPaymentSucceededAsync(PaymentSucceededEvent paymentSucceeded)
     {
@@ -102,6 +143,12 @@ public class FakePaymentEventPublisher : IPaymentEventPublisher
     public Task PublishPaymentFailedAsync(PaymentFailedEvent paymentFailed)
     {
         Failed.Add(paymentFailed);
+        return Task.CompletedTask;
+    }
+
+    public Task PublishPaymentRefundedAsync(PaymentRefundedEvent paymentRefunded)
+    {
+        Refunded.Add(paymentRefunded);
         return Task.CompletedTask;
     }
 }

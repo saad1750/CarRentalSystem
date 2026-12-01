@@ -20,6 +20,7 @@ public class PaymentDbContext : DbContext
             payment.Property(p => p.Amount).HasPrecision(10, 2);
             payment.Property(p => p.Status).HasConversion<string>().HasMaxLength(20);
             payment.Property(p => p.FailureReason).HasMaxLength(500);
+            payment.Property(p => p.RefundedAmount).HasPrecision(10, 2);
 
             payment.HasIndex(p => p.BookingId);
 
