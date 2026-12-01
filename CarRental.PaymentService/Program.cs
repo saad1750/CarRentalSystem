@@ -17,10 +17,13 @@ builder.Services.AddDbContext<PaymentDbContext>(options =>
 // Scoped: én DbContext pr. request.
 builder.Services.AddScoped<IPaymentService, CarRental.PaymentService.Services.PaymentService>();
 
-// RabbitMQ: betalingsresultater sendes som events (payment.succeeded / payment.failed).
+// RabbitMQ: betalingsresultater sendes som events (payment.succeeded / failed / refunded).
 builder.Services.Configure<RabbitMqOptions>(builder.Configuration.GetSection(RabbitMqOptions.SectionName));
 builder.Services.AddSingleton<RabbitMqPublisher>();
 builder.Services.AddSingleton<IPaymentEventPublisher, RabbitMqPaymentEventPublisher>();
+
+// Lytter på booking.cancelled og refunderer (saga-kompensation).
+builder.Services.AddHostedService<BookingCancelledConsumer>();
 
 var app = builder.Build();
 

@@ -9,6 +9,7 @@ public class PaymentDbContext : DbContext
     public PaymentDbContext(DbContextOptions<PaymentDbContext> options) : base(options) { }
 
     public DbSet<Payment> Payments => Set<Payment>();
+    public DbSet<CancelledBooking> CancelledBookings => Set<CancelledBooking>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -39,6 +40,16 @@ public class PaymentDbContext : DbContext
             payment.HasIndex(p => p.IdempotencyKey)
                 .IsUnique()
                 .HasDatabaseName("IX_payments_IdempotencyKey");
+        });
+
+        // Commutative handler: husker annullerede bookinger, så det er ligegyldigt
+        // om booking.cancelled kommer før eller efter betalingen.
+        modelBuilder.Entity<CancelledBooking>(cancelled =>
+        {
+            cancelled.ToTable("cancelled_bookings");
+            cancelled.HasKey(c => c.BookingId);                      // én række pr. booking = idempotent
+            cancelled.Property(c => c.BookingId).ValueGeneratedNever(); // id kommer fra Booking Service
+            cancelled.Property(c => c.RefundAmount).HasPrecision(10, 2);
         });
     }
 }

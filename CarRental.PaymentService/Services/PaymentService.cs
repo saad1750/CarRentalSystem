@@ -21,6 +21,7 @@ public class PaymentService : IPaymentService
     // Krav: betaling online. Idempotent på to niveauer:
     //  1. Idempotency-Key: samme request sendt igen -> samme svar, ingen ny betaling.
     //  2. BookingId: en booking kan aldrig have mere end én vellykket betaling.
+    // Commutative: er bookingen allerede annulleret, afvises betalingen.
     public async Task<Payment> ProcessPaymentAsync(int bookingId, decimal amount, string? idempotencyKey = null)
     {
         // 1. Har vi set denne request før?
@@ -35,6 +36,23 @@ public class PaymentService : IPaymentService
         var existing = await FindSucceededAsync(bookingId);
         if (existing is not null)
             return existing;
+
+        // 3. Commutative: kom annulleringen FØR betalingen? Så må vi ikke trække penge.
+        if (await IsCancelledAsync(bookingId))
+        {
+            var rejected = new Payment
+            {
+                BookingId = bookingId,
+                Amount = amount,
+                IdempotencyKey = idempotencyKey,
+                Status = PaymentStatus.Failed,
+                ProcessedAt = DateTime.UtcNow,
+                FailureReason = "Booking is cancelled."
+            };
+            _db.Payments.Add(rejected);
+            await _db.SaveChangesAsync();
+            return rejected;
+        }
 
         var payment = new Payment
         {
@@ -86,6 +104,16 @@ public class PaymentService : IPaymentService
                 Reason = payment.FailureReason ?? "Payment failed."
             });
 
+        // Commutative (race): annulleringen kan være kommet MENS vi betalte.
+        // Så refunderes der med det samme, så slutresultatet er det samme som i trin 3.
+        if (success)
+        {
+            var cancellation = await _db.CancelledBookings.AsNoTracking()
+                .FirstOrDefaultAsync(c => c.BookingId == bookingId);
+            if (cancellation is not null)
+                return await RefundAsync(bookingId, cancellation.RefundAmount) ?? payment;
+        }
+
         return payment;
     }
 
@@ -134,6 +162,33 @@ public class PaymentService : IPaymentService
 
         return await _db.Payments.AsNoTracking().FirstAsync(p => p.Id == payment.Id);
     }
+
+    // Kaldes når booking.cancelled modtages fra RabbitMQ.
+    // Commutative: virker uanset om annulleringen kommer før eller efter betalingen.
+    // Idempotent: samme besked to gange giver samme slutresultat.
+    public async Task HandleBookingCancelledAsync(int bookingId, decimal refundAmount)
+    {
+        // 1. Husk annulleringen (kommer beskeden igen, findes den allerede).
+        if (!await IsCancelledAsync(bookingId))
+        {
+            _db.CancelledBookings.Add(new CancelledBooking { BookingId = bookingId, RefundAmount = refundAmount });
+            try
+            {
+                await _db.SaveChangesAsync();
+            }
+            catch (DbUpdateException)
+            {
+                // Samme besked behandlet samtidig af en anden instans -> allerede gemt.
+                _db.ChangeTracker.Clear();
+            }
+        }
+
+        // 2. Er der en betaling, refunderes den. Er der ikke, afviser ProcessPaymentAsync den senere.
+        await RefundAsync(bookingId, refundAmount);
+    }
+
+    private Task<bool> IsCancelledAsync(int bookingId) =>
+        _db.CancelledBookings.AnyAsync(c => c.BookingId == bookingId);
 
     private Task<Payment?> FindByIdempotencyKeyAsync(string idempotencyKey) =>
         _db.Payments.AsNoTracking()
