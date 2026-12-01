@@ -1,0 +1,76 @@
+# Notification Service som serverless KEDA ScaledJob.
+#
+# KEDA kigger hvert 10. sekund på længden af køen "notification-service.booking-confirmed".
+# Ligger der beskeder, starter KEDA et Kubernetes Job, som kører containeren med "--job":
+# jobbet tømmer køen, sender email/SMS og afslutter. Er køen tom, kører der 0 pods.
+#
+# Forudsætninger: KEDA installeret i clusteret (helm install keda kedacore/keda -n keda --create-namespace)
+# og en RabbitMQ, som kan nås på "rabbitmq:5672" inde i clusteret.
+#
+# Deploy:  kubectl apply -f k8s/notification-service/
+
+apiVersion: v1
+kind: Secret
+metadata:
+  name: notification-rabbitmq
+type: Opaque
+stringData:
+  # Bruges af selve jobbet (RabbitMqOptions via miljøvariabler)
+  RabbitMQ__Host: rabbitmq
+  RabbitMQ__Port: "5672"
+  RabbitMQ__Username: carrental
+  RabbitMQ__Password: skift-mig
+  # Bruges af KEDA's rabbitmq-scaler til at måle kølængden
+  host: amqp://carrental:skift-mig@rabbitmq:5672/
+---
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: notification-rabbitmq-auth
+spec:
+  secretTargetRef:
+    - parameter: host
+      name: notification-rabbitmq
+      key: host
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledJob
+metadata:
+  name: notification-service
+spec:
+  jobTargetRef:
+    parallelism: 1
+    completions: 1
+    backoffLimit: 3               # job fejler (fx RabbitMQ nede) -> prøv op til 3 gange
+    activeDeadlineSeconds: 300    # et job må højst køre 5 minutter
+    template:
+      spec:
+        restartPolicy: Never
+        containers:
+          - name: notification-service
+            image: ghcr.io/saad1750/carrentalsystem/notification-service:latest
+            args: ["--job"]       # lægges efter ENTRYPOINT i Dockerfile -> NotificationJob
+            envFrom:
+              - secretRef:
+                  name: notification-rabbitmq
+            env:
+              - name: NotificationJob__MaxMessagesPerRun
+                value: "100"
+            resources:
+              requests: { cpu: 50m, memory: 64Mi }
+              limits: { cpu: 250m, memory: 256Mi }
+  pollingInterval: 10             # sekunder mellem KEDA's tjek af køen
+  maxReplicaCount: 5              # højst 5 jobs samtidig
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  scalingStrategy:
+    strategy: default
+  triggers:
+    - type: rabbitmq
+      metadata:
+        protocol: amqp
+        queueName: notification-service.booking-confirmed
+        mode: QueueLength
+        value: "100"              # ét job pr. 100 ventende beskeder (= MaxMessagesPerRun)
+      authenticationRef:
+        name: notification-rabbitmq-auth

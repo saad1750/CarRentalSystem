@@ -1,4 +1,3 @@
-using CarRental.Shared.Messaging;
 using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
@@ -69,24 +68,8 @@ public abstract class RabbitMqConsumer : BackgroundService
         _connection = await factory.CreateConnectionAsync(cancellationToken);
         _channel = await _connection.CreateChannelAsync(cancellationToken: cancellationToken);
 
-        // Exchange for events + dead-letter-opsætning.
-        await _channel.ExchangeDeclareAsync(MessagingTopology.EventsExchange, ExchangeType.Topic,
-            durable: true, autoDelete: false, cancellationToken: cancellationToken);
-        await _channel.ExchangeDeclareAsync(MessagingTopology.DeadLetterExchange, ExchangeType.Fanout,
-            durable: true, autoDelete: false, cancellationToken: cancellationToken);
-        await _channel.QueueDeclareAsync(MessagingTopology.DeadLetterQueue,
-            durable: true, exclusive: false, autoDelete: false, cancellationToken: cancellationToken);
-        await _channel.QueueBindAsync(MessagingTopology.DeadLetterQueue, MessagingTopology.DeadLetterExchange,
-            routingKey: string.Empty, cancellationToken: cancellationToken);
-
-        // Servicens egen kø, bundet til de events den vil have.
-        await _channel.QueueDeclareAsync(QueueName, durable: true, exclusive: false, autoDelete: false,
-            arguments: new Dictionary<string, object?> { ["x-dead-letter-exchange"] = MessagingTopology.DeadLetterExchange },
-            cancellationToken: cancellationToken);
-
-        foreach (var routingKey in RoutingKeys)
-            await _channel.QueueBindAsync(QueueName, MessagingTopology.EventsExchange, routingKey,
-                cancellationToken: cancellationToken);
+        // Exchanges, dead-letter-kø og servicens egen kø (samme som KEDA-jobbet bruger).
+        await NotificationTopology.DeclareAsync(_channel, QueueName, RoutingKeys, cancellationToken);
 
         // Højst 10 ubehandlede beskeder ad gangen til denne consumer.
         await _channel.BasicQosAsync(prefetchSize: 0, prefetchCount: 10, global: false, cancellationToken);

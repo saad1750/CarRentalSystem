@@ -1,8 +1,12 @@
 # CI/CD for hele monorepoet:
-#   1. test  – bygger løsningen og kører alle NUnit-tests for alle 5 services
-#   2. build – bygger et Docker-image pr. microservice og pusher det til
-#              GitHub Container Registry (ghcr.io) ved push til main.
-# build kører KUN hvis alle tests er grønne.
+#   1. test   – bygger løsningen og kører alle NUnit-tests for alle 5 services
+#               (enheds- og integrationstests; Testcontainers bruger Docker på runneren)
+#   2. codeql – statisk analyse af C#-koden (kører parallelt med test)
+#   3. build  – bygger et Docker-image pr. microservice og pusher det til
+#               GitHub Container Registry (ghcr.io) ved push til main.
+# build kører KUN hvis alle tests er grønne og CodeQL ikke har fundet fejl.
+# En fejlende test får "dotnet test" til at returnere exit code != 0, så
+# test-jobbet bliver rødt og hele pipelinen stopper.
 # Pull requests bygges og testes kun (ingen push), så man ser om alt virker.
 
 name: CI/CD
@@ -56,8 +60,43 @@ jobs:
           name: test-results
           path: TestResults
 
+  # Statisk analyse med CodeQL (GitHubs egen SAST-scanner, gratis for offentlige repos).
+  # Fund vises under Security -> Code scanning. Jobbet fejler, hvis CodeQL finder
+  # noget med niveau "error", så build/push blokeres ligesom ved fejlende tests.
+  codeql:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      security-events: write   # må uploade resultater til Security-fanen
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: csharp
+          build-mode: none            # C# kan analyseres uden at bygge løsningen
+          queries: security-and-quality
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:csharp"
+          output: sarif-results
+
+      - name: Fail on CodeQL errors
+        run: |
+          errors=$(jq '[.runs[].results[] | select(.level == "error")] | length' sarif-results/*.sarif)
+          echo "CodeQL errors: $errors"
+          if [ "$errors" -gt 0 ]; then
+            jq -r '.runs[].results[] | select(.level == "error") | "\(.ruleId): \(.locations[0].physicalLocation.artifactLocation.uri):\(.locations[0].physicalLocation.region.startLine) \(.message.text)"' sarif-results/*.sarif
+            exit 1
+          fi
+
   build:
-    needs: test            # kører kun hvis alle tests er grønne
+    needs: [test, codeql]  # kører kun hvis alle tests er grønne OG CodeQL ikke fandt fejl
     runs-on: ubuntu-latest
     permissions:
       contents: read

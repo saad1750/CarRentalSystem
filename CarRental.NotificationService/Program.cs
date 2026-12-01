@@ -1,6 +1,33 @@
 using CarRental.NotificationService.Consumers;
+using CarRental.NotificationService.Jobs;
 using CarRental.NotificationService.Messaging;
 using CarRental.NotificationService.Services;
+
+// To måder at køre servicen på:
+//   dotnet CarRental.NotificationService.dll          -> kørende consumer (docker compose)
+//   dotnet CarRental.NotificationService.dll --job    -> KEDA ScaledJob: tøm køen og afslut
+var runAsJob = args.Contains("--job");
+
+if (runAsJob)
+{
+    // Læs appsettings.json fra programmets egen mappe (bin/...), uanset hvor det startes fra.
+    var jobBuilder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
+    {
+        Args = args,
+        ContentRootPath = AppContext.BaseDirectory
+    });
+    AddNotificationCore(jobBuilder.Services, jobBuilder.Configuration);
+    jobBuilder.Services.Configure<NotificationJobOptions>(jobBuilder.Configuration.GetSection(NotificationJobOptions.SectionName));
+    jobBuilder.Services.AddSingleton<NotificationJob>();
+
+    using var host = jobBuilder.Build();
+    await host.Services.GetRequiredService<NotificationJob>().RunAsync();
+
+    // Exit code 0 = jobbet lykkedes (Kubernetes markerer det "Completed").
+    // Ugyldige beskeder ligger i dead-letter-køen og får ikke jobbet til at fejle.
+    // Kan RabbitMQ ikke nås, kaster RunAsync -> exit code != 0 -> Kubernetes prøver igen (backoffLimit).
+    return 0;
+}
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -8,13 +35,9 @@ builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-// Ingen database registreret — krav siger ingen egen database.
-builder.Services.AddSingleton<INotificationService, NotificationService>();
-builder.Services.AddSingleton<INotificationSender, EmailNotificationSender>();
-builder.Services.AddSingleton<INotificationSender, SmsNotificationSender>();
+AddNotificationCore(builder.Services, builder.Configuration);
 
 // RabbitMQ: modtager "booking.confirmed" fra Booking Service.
-builder.Services.Configure<RabbitMqOptions>(builder.Configuration.GetSection(RabbitMqOptions.SectionName));
 builder.Services.AddHostedService<BookingConfirmedConsumer>();
 
 var app = builder.Build();
@@ -29,3 +52,16 @@ app.UseHttpsRedirection();
 app.UseAuthorization();
 app.MapControllers();
 app.Run();
+return 0;
+
+// Fælles registreringer for begge måder at køre på.
+static void AddNotificationCore(IServiceCollection services, IConfiguration configuration)
+{
+    // Ingen database registreret — krav siger ingen egen database.
+    services.AddSingleton<INotificationService, NotificationService>();
+    services.AddSingleton<INotificationSender, EmailNotificationSender>();
+    services.AddSingleton<INotificationSender, SmsNotificationSender>();
+    services.AddSingleton<BookingConfirmedHandler>();
+
+    services.Configure<RabbitMqOptions>(configuration.GetSection(RabbitMqOptions.SectionName));
+}

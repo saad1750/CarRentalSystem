@@ -6,16 +6,23 @@ namespace CarRental.NotificationService.Services;
 public class NotificationService : INotificationService
 {
     private const int MaxAttempts = 3;
-    private static readonly TimeSpan DelayBetweenAttempts = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan DefaultDelayBetweenAttempts = TimeSpan.FromSeconds(2);
 
     // IEnumerable fordi Program.cs registrerer to sendere (Email + SMS).
     private readonly IEnumerable<INotificationSender> _senders;
     private readonly ILogger<NotificationService> _logger;
+    private readonly TimeSpan _delayBetweenAttempts;
 
-    public NotificationService(IEnumerable<INotificationSender> senders, ILogger<NotificationService> logger)
+    // retryDelay kan sættes til TimeSpan.Zero i tests, så de ikke venter 2 sek. pr. forsøg.
+    // DI kender ikke en TimeSpan og bruger derfor default (null -> 2 sek.).
+    public NotificationService(
+        IEnumerable<INotificationSender> senders,
+        ILogger<NotificationService> logger,
+        TimeSpan? retryDelay = null)
     {
         _senders = senders;
         _logger = logger;
+        _delayBetweenAttempts = retryDelay ?? DefaultDelayBetweenAttempts;
     }
 
     // Krav: bekræftelse sendes via email/SMS.
@@ -47,7 +54,7 @@ public class NotificationService : INotificationService
                 sender.Channel, attempt, MaxAttempts, recipient);
 
             if (attempt < MaxAttempts)
-                await Task.Delay(DelayBetweenAttempts);
+                await Task.Delay(_delayBetweenAttempts);
         }
 
         _logger.LogError(

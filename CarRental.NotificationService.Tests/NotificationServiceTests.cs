@@ -5,8 +5,7 @@ using NotificationSvc = CarRental.NotificationService.Services.NotificationServi
 
 namespace CarRental.NotificationService.Tests;
 
-// NB: NotificationService venter 2 sekunder mellem hvert nyt forsøg,
-// så testene med fejlende afsendere tager et par sekunder.
+// Retry-ventetiden sættes til 0, så testene ikke venter 2 sek. pr. forsøg.
 [TestFixture]
 public class NotificationServiceTests
 {
@@ -22,7 +21,7 @@ public class NotificationServiceTests
     };
 
     private static NotificationSvc CreateSut(params INotificationSender[] senders) =>
-        new(senders, NullLogger<NotificationSvc>.Instance);
+        new(senders, NullLogger<NotificationSvc>.Instance, TimeSpan.Zero);
 
     [Test]
     public async Task SendsOnEveryChannel()

@@ -1,0 +1,24 @@
+# Engangsjob der opretter Notification Service's kø i RabbitMQ ved deploy.
+#
+# Hvorfor: i RabbitMQ forsvinder et event, hvis der ikke er en kø bundet til
+# routing key'en, når Booking Service publicerer. Med ScaledJob kører der ikke
+# altid en pod, så køen skal findes FØR første booking. Jobbet kører samme
+# image med "--job": køen er tom, så det opretter bare topologien og afslutter.
+
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: notification-queue-setup
+spec:
+  backoffLimit: 10                # RabbitMQ er måske ikke klar endnu -> prøv igen
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: notification-service
+          image: ghcr.io/saad1750/carrentalsystem/notification-service:latest
+          args: ["--job"]
+          envFrom:
+            - secretRef:
+                name: notification-rabbitmq
