@@ -30,6 +30,14 @@ public class PaymentDbContext : DbContext
                 .IsUnique()
                 .HasFilter("\"Status\" = 'Succeeded'")
                 .HasDatabaseName("IX_payments_BookingId_succeeded");
+
+            // Idempotency-Key: samme request sendt flere gange må kun give én betaling.
+            // Unikt index, så databasen afviser en dublet, selv hvis to requests kommer samtidig.
+            // PostgreSQL tillader flere NULL-værdier, så betalinger uden nøgle er ikke et problem.
+            payment.Property(p => p.IdempotencyKey).HasMaxLength(100);
+            payment.HasIndex(p => p.IdempotencyKey)
+                .IsUnique()
+                .HasDatabaseName("IX_payments_IdempotencyKey");
         });
     }
 }

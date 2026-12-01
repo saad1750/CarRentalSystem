@@ -3,8 +3,11 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace CarRental.PaymentService.Controllers;
 
+// Versionering: /api/v1/payments er den officielle route.
+// /api/payment beholdes midlertidigt, så eksisterende kald ikke går i stykker.
 [ApiController]
-[Route("api/[controller]")]
+[Route("api/v1/payments")]
+[Route("api/payment")] // deprecated
 public class PaymentController : ControllerBase
 {
     private readonly IPaymentService _paymentService;
@@ -17,10 +20,17 @@ public class PaymentController : ControllerBase
     public record ProcessPaymentRequest(int BookingId, decimal Amount);
 
     // Krav: betaling online.
+    // Idempotency-Key (header): klienten sender et unikt id pr. betalingsforsøg, fx en GUID.
+    // Sendes samme request igen (dobbeltklik, retry efter timeout), returneres den samme betaling.
     [HttpPost]
-    public async Task<IActionResult> ProcessPayment(ProcessPaymentRequest request)
+    public async Task<IActionResult> ProcessPayment(
+        ProcessPaymentRequest request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey)
     {
-        var payment = await _paymentService.ProcessPaymentAsync(request.BookingId, request.Amount);
+        if (request.Amount <= 0)
+            return BadRequest("Amount must be greater than 0.");
+
+        var payment = await _paymentService.ProcessPaymentAsync(request.BookingId, request.Amount, idempotencyKey);
         return Ok(payment);
     }
 
@@ -31,3 +41,4 @@ public class PaymentController : ControllerBase
         return payment is null ? NotFound() : Ok(payment);
     }
 }
+
