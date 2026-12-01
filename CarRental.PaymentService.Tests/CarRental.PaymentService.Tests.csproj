@@ -14,6 +14,8 @@
     <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
     <!-- Database i hukommelsen, så testene ikke kræver PostgreSQL -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="8.0.11" />
+    <!-- Integrationstests: starter en rigtig PostgreSQL i Docker (Testcontainers) -->
+    <PackageReference Include="Testcontainers.PostgreSql" Version="3.10.0" />
   </ItemGroup>
 
   <ItemGroup>
