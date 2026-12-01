@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using CarRental.BookingService.Data;
 using CarRental.BookingService.Models;
 using CarRental.Shared.Enums;
@@ -28,8 +31,18 @@ public class BookingService : IBookingService
 
     // Krav: booking af bil — tjekker duplikat, eligibility, tilgængelighed,
     // og reserverer bilen, i den rækkefølge, før noget gemmes.
-    public async Task<BookingResult> CreateBookingAsync(int customerId, int carId, DateTime startDate, DateTime endDate)
+    public async Task<BookingResult> CreateBookingAsync(int customerId, int carId, DateTime startDate, DateTime endDate,
+        string? idempotencyKey = null)
     {
+        // Idempotency: er nøglen set før, sendes den booking, den oprettede, igen.
+        var requestHash = HashRequest(customerId, carId, startDate, endDate);
+        if (idempotencyKey is not null)
+        {
+            var previous = await FindByIdempotencyKeyAsync(idempotencyKey, requestHash);
+            if (previous is not null)
+                return previous;
+        }
+
         if (endDate <= startDate)
             return new BookingResult(false, "End date must be after start date.", null);
 
@@ -53,7 +66,18 @@ public class BookingService : IBookingService
         // Krav: først-til-mølle, aldrig double booking — atomisk hos Car Service.
         var reserved = await _carServiceClient.TryReserveAsync(carId);
         if (!reserved)
+        {
+            // Kom samme request to gange samtidig, kan den første lige have reserveret
+            // bilen og gemt bookingen. Så sendes den booking i stedet for en fejl.
+            if (idempotencyKey is not null)
+            {
+                var previous = await FindByIdempotencyKeyAsync(idempotencyKey, requestHash);
+                if (previous is not null)
+                    return previous;
+            }
+
             return new BookingResult(false, "Car was just reserved by another customer.", null);
+        }
 
         var booking = new Booking
         {
@@ -74,8 +98,45 @@ public class BookingService : IBookingService
         booking.TotalPrice = booking.CalculateTotalPrice();
 
         _db.Bookings.Add(booking);
+
+        // Bookingen og nøglen gemmes i samme SaveChanges (én transaktion),
+        // så der aldrig findes en booking uden nøgle eller omvendt.
+        if (idempotencyKey is not null)
+        {
+            _db.IdempotencyKeys.Add(new IdempotencyRecord
+            {
+                Key = idempotencyKey,
+                RequestHash = requestHash,
+                Booking = booking
+            });
+        }
+
         await _db.SaveChangesAsync();
         return new BookingResult(true, null, booking);
+    }
+
+    // Finder bookingen for en allerede brugt nøgle. Null hvis nøglen er ny.
+    // Kun vellykkede oprettelser gemmer nøglen, så en afvist request kan prøves igen.
+    private async Task<BookingResult?> FindByIdempotencyKeyAsync(string idempotencyKey, string requestHash)
+    {
+        var record = await _db.IdempotencyKeys.AsNoTracking().FirstOrDefaultAsync(r => r.Key == idempotencyKey);
+        if (record is null)
+            return null;
+
+        if (record.RequestHash != requestHash)
+            return new BookingResult(false, "This Idempotency-Key was already used for a different booking request.", null,
+                IsConflict: true);
+
+        var booking = await _db.Bookings.AsNoTracking().FirstAsync(b => b.Id == record.BookingId);
+        return new BookingResult(true, null, booking, IsReplay: true);
+    }
+
+    // Samme kunde, bil og periode giver samme hash.
+    private static string HashRequest(int customerId, int carId, DateTime startDate, DateTime endDate)
+    {
+        var text = string.Create(CultureInfo.InvariantCulture,
+            $"{customerId}|{carId}|{startDate:yyyy-MM-ddTHH:mm:ss}|{endDate:yyyy-MM-ddTHH:mm:ss}");
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     }
 
     // Krav: tjek om booking allerede findes (overlap på samme bil).

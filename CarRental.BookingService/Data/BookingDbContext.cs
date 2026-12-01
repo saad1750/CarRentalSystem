@@ -10,6 +10,7 @@ public class BookingDbContext : DbContext
     public BookingDbContext(DbContextOptions<BookingDbContext> options) : base(options) { }
 
     public DbSet<Booking> Bookings => Set<Booking>();
+    public DbSet<IdempotencyRecord> IdempotencyKeys => Set<IdempotencyRecord>();
 
     // Afhentning/aflevering er lokale tidspunkter på den ene udlejningslokation, så de
     // gemmes som "timestamp without time zone". Kind fjernes, så både
@@ -44,6 +45,19 @@ public class BookingDbContext : DbContext
             booking.HasIndex(b => new { b.CarId, b.Status });
 
             // DurationInDays og CanBeCancelled beregnes og gemmes ikke.
+        });
+
+        modelBuilder.Entity<IdempotencyRecord>(record =>
+        {
+            record.ToTable("idempotency_keys");
+
+            // Nøglen er primærnøgle, så databasen afviser den samme nøgle to gange.
+            record.HasKey(r => r.Key);
+            record.Property(r => r.Key).HasMaxLength(100);
+            record.Property(r => r.RequestHash).HasMaxLength(64);
+
+            // Bookingen ligger i samme database, så her må der gerne være en foreign key.
+            record.HasOne(r => r.Booking).WithMany().HasForeignKey(r => r.BookingId);
         });
     }
 }

@@ -91,6 +91,65 @@ public class BookingServiceTests
         Assert.That(result.Booking!.CancellationFee, Is.EqualTo(400m)); // 25% af 4 x 400, ikke den nye pris
     }
 
+    // ---------- Idempotency-Key ----------
+
+    [Test]
+    public async Task CreateBooking_SameKeyTwice_ReturnsSameBookingAndReservesOnce()
+    {
+        var start = DateTime.UtcNow.AddDays(10);
+        var end = start.AddDays(3);
+
+        var first = await _sut.CreateBookingAsync(CustomerId, CarId, start, end, idempotencyKey: "key-1");
+        var second = await _sut.CreateBookingAsync(CustomerId, CarId, start, end, idempotencyKey: "key-1");
+
+        Assert.That(first.Success, Is.True);
+        Assert.That(second.Success, Is.True);
+        Assert.That(second.IsReplay, Is.True);
+        Assert.That(second.Booking!.Id, Is.EqualTo(first.Booking!.Id));
+        Assert.That(_cars.Reserved, Has.Count.EqualTo(1));
+        Assert.That(await _sut.GetBookingHistoryAsync(CustomerId), Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task CreateBooking_SameKeyDifferentRequest_IsConflict()
+    {
+        var start = DateTime.UtcNow.AddDays(10);
+
+        await _sut.CreateBookingAsync(CustomerId, CarId, start, start.AddDays(3), idempotencyKey: "key-1");
+        var other = await _sut.CreateBookingAsync(CustomerId, carId: 2, start, start.AddDays(3), idempotencyKey: "key-1");
+
+        Assert.That(other.Success, Is.False);
+        Assert.That(other.IsConflict, Is.True);
+        Assert.That(_cars.Reserved, Does.Not.Contain(2));
+    }
+
+    [Test]
+    public async Task CreateBooking_RejectedRequest_KeyCanBeRetried()
+    {
+        var start = DateTime.UtcNow.AddDays(10);
+        _users.IsEligible = false;
+
+        var rejected = await _sut.CreateBookingAsync(CustomerId, CarId, start, start.AddDays(3), idempotencyKey: "key-1");
+        _users.IsEligible = true;
+        var retried = await _sut.CreateBookingAsync(CustomerId, CarId, start, start.AddDays(3), idempotencyKey: "key-1");
+
+        Assert.That(rejected.Success, Is.False);
+        Assert.That(retried.Success, Is.True);
+        Assert.That(retried.IsReplay, Is.False);
+    }
+
+    [Test]
+    public async Task CreateBooking_DifferentKeys_CreateSeparateBookings()
+    {
+        var start = DateTime.UtcNow.AddDays(10);
+
+        var first = await _sut.CreateBookingAsync(CustomerId, carId: 1, start, start.AddDays(3), idempotencyKey: "key-1");
+        var second = await _sut.CreateBookingAsync(CustomerId, carId: 2, start, start.AddDays(3), idempotencyKey: "key-2");
+
+        Assert.That(second.Booking!.Id, Is.Not.EqualTo(first.Booking!.Id));
+        Assert.That(_cars.Reserved, Is.EqualTo(new[] { 1, 2 }));
+    }
+
     [Test]
     public async Task CreateBooking_EndBeforeStart_IsRejected()
     {

@@ -5,7 +5,9 @@ namespace CarRental.BookingService.Services;
 public interface IBookingService
 {
     // Krav: booking af bil for en valgt periode.
-    Task<BookingResult> CreateBookingAsync(int customerId, int carId, DateTime startDate, DateTime endDate);
+    // Med en idempotencyKey giver samme request flere gange kun én booking.
+    Task<BookingResult> CreateBookingAsync(int customerId, int carId, DateTime startDate, DateTime endDate,
+        string? idempotencyKey = null);
 
     // Krav: annullering af booking.
     Task<BookingResult> CancelBookingAsync(int bookingId);
@@ -28,4 +30,6 @@ public interface IBookingService
 }
 
 // Generisk resultat fra alle BookingService-metoder.
-public record BookingResult(bool Success, string? Error, Booking? Booking);
+// IsReplay: bookingen fandtes allerede for denne Idempotency-Key og er bare sendt igen.
+// IsConflict: Idempotency-Key er allerede brugt til en anden request.
+public record BookingResult(bool Success, string? Error, Booking? Booking, bool IsReplay = false, bool IsConflict = false);
