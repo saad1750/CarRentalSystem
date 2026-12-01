@@ -10,8 +10,21 @@ public class Booking
     public DateTime StartDate { get; set; }
     public DateTime EndDate { get; set; }
 
+    // ---------- Snapshot ----------
+    // Gemmes ved oprettelse og ændres aldrig bagefter. Bookingen viser altid den
+    // pris og bil, kunden bookede, selv hvis bilen senere får ny pris, ændres
+    // eller slettes i Car Service.
+
     // Prisen på bookingtidspunktet, så en senere prisændring ikke rammer kunden.
     public decimal PricePerDay { get; set; }
+
+    // Totalprisen låses ved oprettelse og bruges til betaling og annulleringsgebyr.
+    public decimal TotalPrice { get; set; }
+
+    public string CarMake { get; set; } = string.Empty;
+    public string CarModel { get; set; } = string.Empty;
+    public CarType CarType { get; set; }
+    public string PickupLocation { get; set; } = string.Empty;
 
     public BookingStatus Status { get; set; } = BookingStatus.Pending;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
@@ -21,8 +34,8 @@ public class Booking
     // Altid mindst 1 dag, selv ved samme-dags leje.
     public int DurationInDays => Math.Max(1, (EndDate.Date - StartDate.Date).Days);
 
-    // Krav: pris pr. dag efter biltype.
-    public decimal TotalPrice => DurationInDays * PricePerDay;
+    // Krav: pris pr. dag efter biltype. Bruges kun når snapshottet tages.
+    public decimal CalculateTotalPrice() => DurationInDays * PricePerDay;
 
     // Krav: gratis annullering op til 48 timer før afhentning, ellers 25% gebyr.
     public bool IsWithinFreeCancellationWindow(DateTime now) => (StartDate - now).TotalHours >= 48;

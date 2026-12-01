@@ -27,7 +27,14 @@ public class BookingDbContext : DbContext
             booking.Property(b => b.StartDate).HasColumnType("timestamp without time zone").HasConversion(LocalTimeConverter);
             booking.Property(b => b.EndDate).HasColumnType("timestamp without time zone").HasConversion(LocalTimeConverter);
 
+            // Snapshot af pris og bil på bookingtidspunktet.
             booking.Property(b => b.PricePerDay).HasPrecision(10, 2);
+            booking.Property(b => b.TotalPrice).HasPrecision(10, 2);
+            booking.Property(b => b.CarMake).HasMaxLength(50);
+            booking.Property(b => b.CarModel).HasMaxLength(50);
+            booking.Property(b => b.CarType).HasConversion<string>().HasMaxLength(20);
+            booking.Property(b => b.PickupLocation).HasMaxLength(100);
+
             booking.Property(b => b.CancellationFee).HasPrecision(10, 2);
             booking.Property(b => b.Status).HasConversion<string>().HasMaxLength(20);
 
@@ -36,7 +43,7 @@ public class BookingDbContext : DbContext
             booking.HasIndex(b => b.CustomerId);
             booking.HasIndex(b => new { b.CarId, b.Status });
 
-            // DurationInDays, TotalPrice og CanBeCancelled beregnes og gemmes ikke.
+            // DurationInDays og CanBeCancelled beregnes og gemmes ikke.
         });
     }
 }

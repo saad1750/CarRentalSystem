@@ -49,6 +49,48 @@ public class BookingServiceTests
         Assert.That(_cars.Reserved, Does.Contain(CarId));
     }
 
+    // ---------- Snapshot ----------
+
+    [Test]
+    public async Task CreateBooking_StoresSnapshotOfPriceAndCar()
+    {
+        var result = await _sut.CreateBookingAsync(CustomerId, CarId, DateTime.UtcNow.AddDays(10), DateTime.UtcNow.AddDays(13));
+
+        var booking = result.Booking!;
+        Assert.That(booking.PricePerDay, Is.EqualTo(400m));
+        Assert.That(booking.TotalPrice, Is.EqualTo(1200m));
+        Assert.That(booking.CarMake, Is.EqualTo("Toyota"));
+        Assert.That(booking.CarModel, Is.EqualTo("Corolla"));
+        Assert.That(booking.CarType, Is.EqualTo(CarType.Compact));
+        Assert.That(booking.PickupLocation, Is.EqualTo("København"));
+    }
+
+    [Test]
+    public async Task Snapshot_IsNotChangedWhenCarChangesLater()
+    {
+        var created = await _sut.CreateBookingAsync(CustomerId, CarId, DateTime.UtcNow.AddDays(10), DateTime.UtcNow.AddDays(13));
+
+        // Bilen får ny pris og nyt navn i Car Service efter bookingen er lavet.
+        _cars.PricePerDay = 999m;
+        _cars.Model = "Corolla Touring";
+
+        var stored = (await _sut.GetBookingHistoryAsync(CustomerId)).Single(b => b.Id == created.Booking!.Id);
+        Assert.That(stored.PricePerDay, Is.EqualTo(400m));
+        Assert.That(stored.TotalPrice, Is.EqualTo(1200m));
+        Assert.That(stored.CarModel, Is.EqualTo("Corolla"));
+    }
+
+    [Test]
+    public async Task Cancel_FeeIsBasedOnSnapshotPrice()
+    {
+        var booking = (await _sut.CreateBookingAsync(CustomerId, CarId, DateTime.UtcNow.AddHours(24), DateTime.UtcNow.AddHours(24 + 96))).Booking!;
+        _cars.PricePerDay = 999m;
+
+        var result = await _sut.CancelBookingAsync(booking.Id);
+
+        Assert.That(result.Booking!.CancellationFee, Is.EqualTo(400m)); // 25% af 4 x 400, ikke den nye pris
+    }
+
     [Test]
     public async Task CreateBooking_EndBeforeStart_IsRejected()
     {
@@ -173,13 +215,21 @@ public class BookingServiceTests
 public class FakeCarServiceClient : ICarServiceClient
 {
     public bool ReserveSucceeds { get; set; } = true;
+    public decimal PricePerDay { get; set; } = 400m;
+    public string Model { get; set; } = "Corolla";
     public List<int> Reserved { get; } = new();
     public List<int> Released { get; } = new();
 
     public Task<CarAvailabilityResponseDto?> CheckAvailabilityAsync(int carId, DateTime start, DateTime end) =>
         Task.FromResult<CarAvailabilityResponseDto?>(new CarAvailabilityResponseDto
         {
-            CarId = carId, IsAvailable = true, PricePerDay = 400m
+            CarId = carId, IsAvailable = true, PricePerDay = PricePerDay
+        });
+
+    public Task<CarDetailsDto?> GetCarDetailsAsync(int carId) =>
+        Task.FromResult<CarDetailsDto?>(new CarDetailsDto
+        {
+            Id = carId, Make = "Toyota", Model = Model, Type = CarType.Compact, Location = "København"
         });
 
     public Task<bool> TryReserveAsync(int carId)

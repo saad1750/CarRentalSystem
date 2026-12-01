@@ -47,6 +47,9 @@ public class BookingService : IBookingService
         if (availability is null || !availability.IsAvailable)
             return new BookingResult(false, "Car is not available for the selected period.", null);
 
+        // Snapshot: bilinfo hentes, mens bilen stadig er ledig (før reservationen).
+        var car = await _carServiceClient.GetCarDetailsAsync(carId);
+
         // Krav: først-til-mølle, aldrig double booking — atomisk hos Car Service.
         var reserved = await _carServiceClient.TryReserveAsync(carId);
         if (!reserved)
@@ -58,9 +61,17 @@ public class BookingService : IBookingService
             CarId = carId,
             StartDate = startDate,
             EndDate = endDate,
+            Status = BookingStatus.Pending,
+
+            // Snapshot: pris og bilinfo kopieres fra Car Service nu og ændres
+            // ikke, selv hvis bilen senere ændres.
             PricePerDay = availability.PricePerDay,
-            Status = BookingStatus.Pending
+            CarMake = car?.Make ?? string.Empty,
+            CarModel = car?.Model ?? string.Empty,
+            CarType = car?.Type ?? default,
+            PickupLocation = car?.Location ?? string.Empty
         };
+        booking.TotalPrice = booking.CalculateTotalPrice();
 
         _db.Bookings.Add(booking);
         await _db.SaveChangesAsync();
