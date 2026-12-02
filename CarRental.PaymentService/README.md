@@ -133,3 +133,4 @@ dotnet test CarRental.PaymentService.Tests
 | `ProcessPayment_SameKeyDifferentBooking_IsRejected` | Same key with another booking is rejected |
 | `ProcessPayment_NewKeyForPaidBooking_ChargesOnlyOnce` | A new key does not pay a booking twice |
 | … | See `PaymentServiceTests.cs` (11 tests in total) |
+
