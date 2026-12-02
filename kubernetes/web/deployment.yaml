@@ -20,6 +20,10 @@ spec:
           envFrom: [{ configMapRef: { name: carrental-config } }]
           env:
             - { name: Services__Gateway, value: "http://api-gateway:8080" }
+            - name: Authentication__Google__ClientId
+              valueFrom: { secretKeyRef: { name: google-oauth, key: GOOGLE_CLIENT_ID, optional: true } }
+            - name: Authentication__Google__ClientSecret
+              valueFrom: { secretKeyRef: { name: google-oauth, key: GOOGLE_CLIENT_SECRET, optional: true } }
           readinessProbe:
             tcpSocket: { port: 8080 }
             initialDelaySeconds: 5

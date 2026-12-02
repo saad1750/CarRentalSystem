@@ -101,6 +101,18 @@ Gode dashboards: *Kubernetes / Compute Resources / Namespace (Pods)* med namespa
 
 Logs fra en enkelt service: `kubectl logs deployment/payment-service -f`
 
+## Google-login (valgfrit)
+
+user-service og web læser Googles OAuth-klient fra secret'en `google-oauth`. Den er valgfri og ligger aldrig i git.
+Uden den virker almindeligt login, og Google-knappen vises bare ikke.
+
+```powershell
+kubectl create secret generic google-oauth --from-literal=GOOGLE_CLIENT_ID=<client id> --from-literal=GOOGLE_CLIENT_SECRET=<client secret>
+kubectl rollout restart deployment/web deployment/user-service
+```
+
+Redirect URI i Google Cloud Console: `http://localhost:30020/signin-google`.
+
 ## Opdatér efter kodeændringer
 
 ```powershell

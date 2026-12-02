@@ -34,6 +34,9 @@ spec:
               value: "Host=user-db;Database=userdb;Username=$(POSTGRES_USER);Password=$(POSTGRES_PASSWORD)"
             - name: Jwt__Key
               valueFrom: { secretKeyRef: { name: carrental-secrets, key: JWT_KEY } }
+            # Google-login: User Service tjekker at Googles ID-token er udstedt til vores app.
+            - name: Google__ClientId
+              valueFrom: { secretKeyRef: { name: google-oauth, key: GOOGLE_CLIENT_ID, optional: true } }
           # readiness: få trafik først når appen lytter. liveness: genstart hvis den hænger.
           readinessProbe:
             tcpSocket: { port: 8080 }
