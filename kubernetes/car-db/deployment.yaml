@@ -1,0 +1,33 @@
+# PostgreSQL for car-service (database per service).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: car-db
+spec:
+  replicas: 1
+  strategy: { type: Recreate }   # en database må ikke køre i to kopier på samme disk
+  selector: { matchLabels: { app: car-db } }
+  template:
+    metadata: { labels: { app: car-db } }
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports: [{ containerPort: 5432 }]
+          env:
+            - { name: POSTGRES_DB, value: cardb }
+            - name: POSTGRES_USER
+              valueFrom: { secretKeyRef: { name: carrental-secrets, key: POSTGRES_USER } }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: carrental-secrets, key: POSTGRES_PASSWORD } }
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+          readinessProbe:
+            exec: { command: ["sh", "-c", "pg_isready -U $POSTGRES_USER -d $POSTGRES_DB"] }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 512Mi }
+          volumeMounts: [{ name: data, mountPath: /var/lib/postgresql/data }]
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: car-db-pvc }

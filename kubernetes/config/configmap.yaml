@@ -1,0 +1,10 @@
+# Fælles konfiguration til alle microservices (svarer til miljøvariablerne i docker-compose.yml).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: carrental-config
+data:
+  ASPNETCORE_ENVIRONMENT: "Development"   # Development => Swagger er slået til
+  ASPNETCORE_URLS: "http://+:8080"
+  Database__SeedTestData: "true"
+  RabbitMQ__Host: "rabbitmq"              # Kubernetes DNS: navnet på RabbitMQ's Service

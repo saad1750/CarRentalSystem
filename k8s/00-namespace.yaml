@@ -1,7 +1,0 @@
-# Alt i systemet kører i sit eget namespace, så det er nemt at se og slette samlet:
-#   kubectl get all -n carrental
-#   kubectl delete namespace carrental
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: carrental

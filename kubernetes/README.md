@@ -1,0 +1,85 @@
+# Kubernetes – lokalt produktionslignende miljø
+
+Manifests for hele Car Rental System. Én undermappe pr. komponent:
+
+| Mappe | Indhold |
+|---|---|
+| `config/` | ConfigMap (fælles indstillinger) og Secret (passwords) |
+| `user-db/`, `car-db/`, `booking-db/`, `payment-db/` | PostgreSQL pr. service: `deployment.yaml`, `service.yaml`, `persistentvolume.yaml` |
+| `rabbitmq/` | Message broker: `deployment.yaml`, `service.yaml`, `persistentvolume.yaml` |
+| `*-service/` | Microservices: `deployment.yaml`, `service.yaml` (NodePort) og evt. `scaledobject.yaml` (KEDA) |
+| `keda/` | KEDA's adgang til RabbitMQ (bruges af autoscaling på kø-længde) |
+
+## Forudsætninger (én gang pr. computer)
+
+1. **Docker Desktop** → Settings → Kubernetes → *Enable Kubernetes* (provisioning: **kubeadm**) → Apply & restart.
+   Hvis det ikke virker: `wsl -v` og `wsl --update`.
+2. **kubectl** (følger med Docker Desktop). Tjek: `kubectl get nodes` → `docker-desktop Ready`.
+3. **Lens** (gratis GUI): https://k8slens.dev/ – forbind til `docker-desktop`.
+4. **Images**: CI/CD (GitHub Actions) bygger og pusher alle services til
+   `ghcr.io/saad1750/carrentalsystem/<service>:latest`.
+   Lokalt kan de også bygges med `docker compose build`.
+
+## Installér metrics-server og KEDA (én gang pr. cluster)
+
+```powershell
+# metrics-server: måler CPU, bruges af KEDA's cpu-triggers
+kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
+kubectl patch deployment metrics-server -n kube-system --type=json --patch-file scripts/metrics-server-patch.json
+
+# KEDA: event-driven autoscaling (ScaledObject) og serverless jobs (ScaledJob)
+kubectl apply --server-side -f https://github.com/kedacore/keda/releases/download/v2.16.1/keda-2.16.1.yaml
+kubectl get pods -n keda   # vent til alle er Running
+```
+
+## Deploy
+
+Fra roden af repoet:
+
+```powershell
+kubectl apply -R -f kubernetes
+kubectl get pods -w
+```
+
+Efter 1–2 minutter er alle pods `Running 1/1`. Et par genstarter i starten er normalt (services venter på databaser og RabbitMQ).
+
+## Adgang fra localhost (NodePort)
+
+| Service | URL |
+|---|---|
+| UserService | http://localhost:30001/swagger |
+| CarService | http://localhost:30002/swagger |
+| BookingService | http://localhost:30003/swagger |
+| NotificationService | http://localhost:30004 |
+| PaymentService | http://localhost:30005/swagger |
+| RabbitMQ UI | http://localhost:31672 (carrental / skift-mig) |
+
+Virker en NodePort ikke, kan man altid port-forwarde:
+`kubectl port-forward svc/payment-service 7005:8080` → http://localhost:7005/swagger
+
+## Autoscaling (KEDA)
+
+```powershell
+kubectl get scaledobjects
+kubectl get hpa          # KEDA opretter HPA'er bag kulissen
+kubectl top pods
+```
+
+| Service | Triggers | Min–max |
+|---|---|---|
+| car-service | CPU > 70 % | 1–5 |
+| booking-service | CPU > 70 %, > 10 beskeder i `booking-service.payment-events` | 1–4 |
+| payment-service | CPU > 70 %, > 10 beskeder i `payment-service.booking-events` | 1–4 |
+
+## Opdatér efter kodeændringer
+
+```powershell
+docker compose build                 # eller lad CI pushe nyt image
+kubectl rollout restart deployment/payment-service
+```
+
+## Slet alt
+
+```powershell
+kubectl delete -R -f kubernetes
+```

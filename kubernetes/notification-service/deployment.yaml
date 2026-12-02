@@ -1,0 +1,40 @@
+# notification-service: stateless .NET-service. Kan køre i flere kopier (se scaledobject.yaml hvis den findes).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notification-service
+spec:
+  replicas: 1
+  # Rolling update: nye pods startes før de gamle stoppes => ingen nedetid ved deploy.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  selector: { matchLabels: { app: notification-service } }
+  template:
+    metadata: { labels: { app: notification-service } }
+    spec:
+      containers:
+        - name: notification-service
+          # Image bygges og pushes af CI/CD (GitHub Actions) med tag "latest".
+          image: ghcr.io/saad1750/carrentalsystem/notification-service:latest
+          imagePullPolicy: IfNotPresent
+          ports: [{ containerPort: 8080 }]
+          envFrom: [{ configMapRef: { name: carrental-config } }]
+          env:
+            - name: RabbitMQ__Username
+              valueFrom: { secretKeyRef: { name: carrental-secrets, key: RABBITMQ_USER } }
+            - name: RabbitMQ__Password
+              valueFrom: { secretKeyRef: { name: carrental-secrets, key: RABBITMQ_PASSWORD } }
+          # readiness: få trafik først når appen lytter. liveness: genstart hvis den hænger.
+          readinessProbe:
+            tcpSocket: { port: 8080 }
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket: { port: 8080 }
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          # requests er nødvendige for at autoscaling kan regne CPU-forbrug i procent.
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 512Mi }

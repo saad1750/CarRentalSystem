@@ -1,34 +1,23 @@
-# ===================== car-service =====================
-# Deployment: stateless, kan skaleres horisontalt (se 30-autoscaling.yaml).
-# Service: fast DNS-navn (car-service) og load balancing mellem pods.
-apiVersion: v1
-kind: Service
-metadata:
-  name: car-service
-  namespace: carrental
-spec:
-  selector: { app: car-service }
-  ports: [{ port: 8080, targetPort: 8080 }]
----
+# car-service: stateless .NET-service. Kan køre i flere kopier (se scaledobject.yaml hvis den findes).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: car-service
-  namespace: carrental
 spec:
   replicas: 1
-  selector: { matchLabels: { app: car-service } }
   # Rolling update: nye pods startes før de gamle stoppes => ingen nedetid ved deploy.
   strategy:
     type: RollingUpdate
     rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  selector: { matchLabels: { app: car-service } }
   template:
     metadata: { labels: { app: car-service } }
     spec:
       containers:
         - name: car-service
+          # Image bygges og pushes af CI/CD (GitHub Actions) med tag "latest".
           image: ghcr.io/saad1750/carrentalsystem/car-service:latest
-          imagePullPolicy: IfNotPresent   # bruger det lokalt byggede image (docker compose build)
+          imagePullPolicy: IfNotPresent
           ports: [{ containerPort: 8080 }]
           envFrom: [{ configMapRef: { name: carrental-config } }]
           env:
@@ -52,7 +41,7 @@ spec:
             tcpSocket: { port: 8080 }
             initialDelaySeconds: 30
             periodSeconds: 10
-          # requests er nødvendige for at HPA kan regne CPU-forbrug i procent.
+          # requests er nødvendige for at autoscaling kan regne CPU-forbrug i procent.
           resources:
             requests: { cpu: 100m, memory: 128Mi }
             limits: { cpu: 500m, memory: 512Mi }

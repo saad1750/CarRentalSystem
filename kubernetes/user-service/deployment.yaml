@@ -1,34 +1,23 @@
-# ===================== notification-service =====================
-# Deployment: stateless, kan skaleres horisontalt (se 30-autoscaling.yaml).
-# Service: fast DNS-navn (notification-service) og load balancing mellem pods.
-apiVersion: v1
-kind: Service
-metadata:
-  name: notification-service
-  namespace: carrental
-spec:
-  selector: { app: notification-service }
-  ports: [{ port: 8080, targetPort: 8080 }]
----
+# user-service: stateless .NET-service. Kan køre i flere kopier (se scaledobject.yaml hvis den findes).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: notification-service
-  namespace: carrental
+  name: user-service
 spec:
   replicas: 1
-  selector: { matchLabels: { app: notification-service } }
   # Rolling update: nye pods startes før de gamle stoppes => ingen nedetid ved deploy.
   strategy:
     type: RollingUpdate
     rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  selector: { matchLabels: { app: user-service } }
   template:
-    metadata: { labels: { app: notification-service } }
+    metadata: { labels: { app: user-service } }
     spec:
       containers:
-        - name: notification-service
-          image: ghcr.io/saad1750/carrentalsystem/notification-service:latest
-          imagePullPolicy: IfNotPresent   # bruger det lokalt byggede image (docker compose build)
+        - name: user-service
+          # Image bygges og pushes af CI/CD (GitHub Actions) med tag "latest".
+          image: ghcr.io/saad1750/carrentalsystem/user-service:latest
+          imagePullPolicy: IfNotPresent
           ports: [{ containerPort: 8080 }]
           envFrom: [{ configMapRef: { name: carrental-config } }]
           env:
@@ -36,6 +25,13 @@ spec:
               valueFrom: { secretKeyRef: { name: carrental-secrets, key: RABBITMQ_USER } }
             - name: RabbitMQ__Password
               valueFrom: { secretKeyRef: { name: carrental-secrets, key: RABBITMQ_PASSWORD } }
+            - name: POSTGRES_USER
+              valueFrom: { secretKeyRef: { name: carrental-secrets, key: POSTGRES_USER } }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: carrental-secrets, key: POSTGRES_PASSWORD } }
+            # $(VAR) udfyldes af Kubernetes med værdierne ovenfor.
+            - name: ConnectionStrings__Default
+              value: "Host=user-db;Database=userdb;Username=$(POSTGRES_USER);Password=$(POSTGRES_PASSWORD)"
           # readiness: få trafik først når appen lytter. liveness: genstart hvis den hænger.
           readinessProbe:
             tcpSocket: { port: 8080 }
@@ -45,7 +41,7 @@ spec:
             tcpSocket: { port: 8080 }
             initialDelaySeconds: 30
             periodSeconds: 10
-          # requests er nødvendige for at HPA kan regne CPU-forbrug i procent.
+          # requests er nødvendige for at autoscaling kan regne CPU-forbrug i procent.
           resources:
             requests: { cpu: 100m, memory: 128Mi }
             limits: { cpu: 500m, memory: 512Mi }
