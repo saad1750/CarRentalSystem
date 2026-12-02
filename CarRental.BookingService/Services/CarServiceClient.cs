@@ -27,14 +27,38 @@ public class CarServiceClient : ICarServiceClient
             : null;
     }
 
+    // Car Service' eksisterende søgning returnerer alle ledige biler med fuld info.
+    // Kaldes før reservationen, mens bilen stadig er ledig, og finder bilen på id.
+    // Fejler kaldet, returneres null, og bookingen laves uden bilinfo.
+    public async Task<CarDetailsDto?> GetCarDetailsAsync(int carId)
+    {
+        try
+        {
+            var cars = await _httpClient.GetFromJsonAsync<List<CarDetailsDto>>("api/car/search");
+            return cars?.FirstOrDefault(c => c.Id == carId);
+        }
+        catch (HttpRequestException)
+        {
+            return null;
+        }
+    }
+
     public async Task<bool> TryReserveAsync(int carId)
     {
         var response = await _httpClient.PostAsync($"api/car/{carId}/reserve", content: null);
         return response.IsSuccessStatusCode;
     }
 
-    public async Task ReleaseAsync(int carId)
+    public async Task<bool> ReleaseAsync(int carId)
     {
-        await _httpClient.PostAsync($"api/car/{carId}/release", content: null);
+        try
+        {
+            var response = await _httpClient.PostAsync($"api/car/{carId}/release", content: null);
+            return response.IsSuccessStatusCode;
+        }
+        catch (HttpRequestException)
+        {
+            return false;
+        }
     }
 }
