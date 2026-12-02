@@ -1,5 +1,8 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Claims;
+using System.Text;
 using System.Text.Json;
 using CarRental.PaymentService.Data;
 using CarRental.PaymentService.Models;
@@ -9,6 +12,8 @@ using CarRental.Shared.Messaging;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
 using RabbitMQ.Client;
 using Testcontainers.PostgreSql;
 using Testcontainers.RabbitMq;
@@ -19,6 +24,8 @@ namespace CarRental.PaymentService.Tests;
 // mod en rigtig PostgreSQL og en rigtig RabbitMQ, som Testcontainers starter i Docker.
 // Viser at REST-endpointet, databasen og RabbitMQ virker sammen:
 //   HTTP-kald -> betaling gemt i PostgreSQL -> payment.succeeded sendt via RabbitMQ.
+// Alle kald sender et gyldigt JWT, ligesom frontend/gateway gør; de sidste tests viser at
+// kald uden gyldigt token afvises med 401 (security test af authentication).
 // Kræver at Docker Desktop kører.
 [TestFixture]
 [NonParallelizable]
@@ -26,6 +33,11 @@ public class PaymentApiIntegrationTests
 {
     private const string Route = "/api/v1/payments";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    // Samme værdier som User Service bruger, når den udsteder tokens.
+    private const string JwtIssuer = "CarRental.UserService";
+    private const string JwtAudience = "CarRental";
+    private const string JwtKey = "integration-test-key-mindst-32-tegn-lang!!";
 
     private PostgreSqlContainer _postgres = null!;
     private RabbitMqContainer _rabbit = null!;
@@ -57,8 +69,13 @@ public class PaymentApiIntegrationTests
             builder.UseSetting("RabbitMQ:Port", _rabbit.GetMappedPublicPort(5672).ToString());
             builder.UseSetting("RabbitMQ:Username", RabbitMqBuilder.DefaultUsername);
             builder.UseSetting("RabbitMQ:Password", RabbitMqBuilder.DefaultPassword);
+            builder.UseSetting("Jwt:Issuer", JwtIssuer);
+            builder.UseSetting("Jwt:Audience", JwtAudience);
+            builder.UseSetting("Jwt:Key", JwtKey);
         });
         _client = _factory.CreateClient(); // starter servicen og kører migrations
+        _client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateToken(JwtKey, DateTime.UtcNow.AddMinutes(30)));
 
         // Testen lytter selv på RabbitMQ, ligesom Booking Service ville gøre.
         var connectionFactory = new ConnectionFactory { Uri = new Uri(_rabbit.GetConnectionString()) };
@@ -213,7 +230,80 @@ public class PaymentApiIntegrationTests
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
     }
 
+    // ---------- Security: authentication (JWT) ----------
+
+    [Test]
+    public async Task Post_WithoutToken_Returns401_AndNothingIsSaved()
+    {
+        var bookingId = NewBookingId();
+        using var anonymous = _factory.CreateClient(); // ingen Authorization-header
+
+        var response = await anonymous.PostAsJsonAsync(Route, new { bookingId, amount = 100m });
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+        Assert.That(await PaymentsInDatabaseAsync(bookingId), Is.Empty);
+    }
+
+    [Test]
+    public async Task Get_WithoutToken_Returns401()
+    {
+        using var anonymous = _factory.CreateClient();
+
+        var response = await anonymous.GetAsync($"{Route}/booking/1");
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+    }
+
+    [Test]
+    public async Task Post_TokenSignedWithWrongKey_Returns401()
+    {
+        var response = await PostWithTokenAsync(
+            CreateToken("en-helt-anden-noegle-som-ikke-er-vores-123!!", DateTime.UtcNow.AddMinutes(30)));
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+    }
+
+    [Test]
+    public async Task Post_ExpiredToken_Returns401()
+    {
+        var response = await PostWithTokenAsync(CreateToken(JwtKey, DateTime.UtcNow.AddMinutes(-10)));
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+    }
+
     // ---------- Hjælpemetoder ----------
+
+    // Laver et token på samme måde som User Service (JwtTokenService).
+    private static string CreateToken(string key, DateTime expires)
+    {
+        var descriptor = new SecurityTokenDescriptor
+        {
+            Issuer = JwtIssuer,
+            Audience = JwtAudience,
+            NotBefore = expires.AddHours(-1),
+            IssuedAt = expires.AddHours(-1),
+            Expires = expires,
+            SigningCredentials = new SigningCredentials(
+                new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)), SecurityAlgorithms.HmacSha256),
+            Subject = new ClaimsIdentity(new[]
+            {
+                new Claim(JwtRegisteredClaimNames.Sub, "1"),
+                new Claim("name", "Test Kunde"),
+                new Claim("role", "Customer")
+            })
+        };
+        return new JsonWebTokenHandler().CreateToken(descriptor);
+    }
+
+    private Task<HttpResponseMessage> PostWithTokenAsync(string token)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, Route)
+        {
+            Content = JsonContent.Create(new { bookingId = NewBookingId(), amount = 100m })
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return _client.SendAsync(request);
+    }
 
     private Task<HttpResponseMessage> PostWithKeyAsync(int bookingId, decimal amount, string key)
     {

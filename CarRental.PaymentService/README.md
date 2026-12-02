@@ -31,10 +31,15 @@ The payment gateway is simulated (`SimulateGatewayCall`). No real card data is p
 
 `/api/payment` still works but is **deprecated** and will be removed. Use `/api/v1/payments`.
 
+All endpoints require login: send a JWT from User Service in the header
+`Authorization: Bearer <token>`. Without a valid token the service answers `401 Unauthorized`.
+The API Gateway forwards both `/api/payment/...` and `/api/v1/payments/...` to this service.
+
 ### Responses for `POST /api/v1/payments`
 
 | Status | When |
 |---|---|
+| `401 Unauthorized` | No token, or the token is expired or not signed with our key |
 | `200 OK` | The payment was processed, or the same request was already processed (the stored payment is returned) |
 | `400 Bad Request` | `amount` is 0 or negative, or `Idempotency-Key` is longer than 100 characters |
 | `422 Unprocessable Entity` | The `Idempotency-Key` was already used for a different booking or amount |
@@ -84,6 +89,7 @@ in the Booking Service's test data: 6 succeeded, 2 refunded (bookings 4 and 6) a
 | `ConnectionStrings:Default` | `ConnectionStrings__Default` | PostgreSQL connection string |
 | `RabbitMQ:Host`, `Port`, `Username`, `Password` | `RabbitMQ__Host` … | RabbitMQ connection |
 | `Database:SeedTestData` | `Database__SeedTestData` | Add test data on startup |
+| `Jwt:Issuer`, `Audience`, `Key` | `Jwt__Key` … | Must match User Service, so its tokens are accepted. The key is at least 32 characters and comes from `JWT_KEY` in `.env` |
 
 In Docker the values come from `docker-compose.yml` and `.env`. When running from Rider,
 `appsettings.json` points at the database and RabbitMQ in Docker (`localhost:5436` and `localhost:5672`).
@@ -133,4 +139,9 @@ dotnet test CarRental.PaymentService.Tests
 | `ProcessPayment_SameKeyDifferentBooking_IsRejected` | Same key with another booking is rejected |
 | `ProcessPayment_NewKeyForPaidBooking_ChargesOnlyOnce` | A new key does not pay a booking twice |
 | … | See `PaymentServiceTests.cs` (11 tests in total) |
+
+`PaymentApiIntegrationTests.cs` (12 tests) starts the whole service and calls it over HTTP against a real
+PostgreSQL and RabbitMQ in Docker (Testcontainers), so Docker Desktop must be running. It checks that a payment
+is saved in the database and published as `payment.succeeded`, the idempotency rules, the 400/404/422 answers,
+and that requests without a valid JWT (missing, wrong key, expired) get `401`.
 
