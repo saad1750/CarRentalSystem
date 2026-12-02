@@ -1,10 +1,13 @@
 using CarRental.PaymentService.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CarRental.PaymentService.Controllers;
 
 // Versionering: /api/v1/payments er den officielle route.
 // /api/payment beholdes midlertidigt, så eksisterende kald ikke går i stykker.
+// Kræver gyldig JWT (401 uden token, 401 ved ugyldigt/udløbet token).
+[Authorize]
 [ApiController]
 [Route("api/v1/payments")]
 [Route("api/payment")] // deprecated

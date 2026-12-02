@@ -7,6 +7,7 @@ Manifests for hele Car Rental System. Én undermappe pr. komponent:
 | `config/` | ConfigMap (fælles indstillinger) og Secret (passwords) |
 | `user-db/`, `car-db/`, `booking-db/`, `payment-db/` | PostgreSQL pr. service: `deployment.yaml`, `service.yaml`, `persistentvolume.yaml` |
 | `rabbitmq/` | Message broker: `deployment.yaml`, `service.yaml`, `persistentvolume.yaml` |
+| `api-gateway/`, `web/` | API Gateway (YARP, JWT-tjek) og Razor Pages-frontend |
 | `*-service/` | Microservices: `deployment.yaml`, `service.yaml` (NodePort) og evt. `scaledobject.yaml` (KEDA) |
 | `keda/` | KEDA's adgang til RabbitMQ (bruges af autoscaling på kø-længde) |
 
@@ -47,6 +48,8 @@ Efter 1–2 minutter er alle pods `Running 1/1`. Et par genstarter i starten er 
 
 | Service | URL |
 |---|---|
+| **Hjemmeside (web)** | **http://localhost:30020** |
+| API Gateway | http://localhost:30010/health |
 | UserService | http://localhost:30001/swagger |
 | CarService | http://localhost:30002/swagger |
 | BookingService | http://localhost:30003/swagger |

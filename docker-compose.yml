@@ -93,6 +93,8 @@ services:
       RabbitMQ__Username: ${RABBITMQ_USER}
       RabbitMQ__Password: ${RABBITMQ_PASSWORD}
       # Payment kender ikke Booking Service – resultatet sendes som event via RabbitMQ
+      # JWT: samme nøgle som user-service og api-gateway, så tokens kan valideres
+      Jwt__Key: "${JWT_KEY:-dev-only-key-skift-mig-i-env-mindst-32-tegn!!}"
     ports: ["${PAYMENT_SERVICE_PORT}:8080"]
     depends_on:
       payment-db: { condition: service_healthy }

@@ -32,6 +32,8 @@ spec:
             # $(VAR) udfyldes af Kubernetes med værdierne ovenfor.
             - name: ConnectionStrings__Default
               value: "Host=payment-db;Database=paymentdb;Username=$(POSTGRES_USER);Password=$(POSTGRES_PASSWORD)"
+            - name: Jwt__Key
+              valueFrom: { secretKeyRef: { name: carrental-secrets, key: JWT_KEY } }
           # readiness: få trafik først når appen lytter. liveness: genstart hvis den hænger.
           readinessProbe:
             tcpSocket: { port: 8080 }
