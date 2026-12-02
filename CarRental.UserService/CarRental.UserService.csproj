@@ -9,6 +9,10 @@
   <ItemGroup>
     <PackageReference Include="Swashbuckle.AspNetCore" Version="6.6.2" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.11" />
+    <!-- Auth: JWT-udstedelse/validering, BCrypt til kodeord, Google ID-token-validering -->
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="8.0.11" />
+    <PackageReference Include="BCrypt.Net-Next" Version="4.0.3" />
+    <PackageReference Include="Google.Apis.Auth" Version="1.68.0" />
   </ItemGroup>
 
   <!-- CarRental.Shared hentes som en NuGet-pakke (fra local-nuget-feed, se
@@ -19,6 +23,11 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\CarRental.Shared\CarRental.Shared.csproj" />
+  </ItemGroup>
+
+  <!-- Testprojektet må bruge internal-metoder (HashPassword/VerifyPassword). -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="CarRental.UserService.Tests" />
   </ItemGroup>
 
 </Project>

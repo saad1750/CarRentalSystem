@@ -24,6 +24,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CarRental.PaymentService.Te
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CarRental.NotificationService.Tests", "CarRental.NotificationService.Tests\CarRental.NotificationService.Tests.csproj", "{63B08C6F-2645-46EC-A034-4DEA989CF8E3}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CarRental.ApiGateway", "CarRental.ApiGateway\CarRental.ApiGateway.csproj", "{37395F0B-9605-4C8B-B545-54AF652D97A1}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CarRental.Web", "CarRental.Web\CarRental.Web.csproj", "{D21E3107-8B47-451D-9DC8-AF5C120FBD00}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -74,6 +78,14 @@ Global
 		{63B08C6F-2645-46EC-A034-4DEA989CF8E3}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{63B08C6F-2645-46EC-A034-4DEA989CF8E3}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{63B08C6F-2645-46EC-A034-4DEA989CF8E3}.Release|Any CPU.Build.0 = Release|Any CPU
+		{37395F0B-9605-4C8B-B545-54AF652D97A1}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{37395F0B-9605-4C8B-B545-54AF652D97A1}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{37395F0B-9605-4C8B-B545-54AF652D97A1}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{37395F0B-9605-4C8B-B545-54AF652D97A1}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D21E3107-8B47-451D-9DC8-AF5C120FBD00}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D21E3107-8B47-451D-9DC8-AF5C120FBD00}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D21E3107-8B47-451D-9DC8-AF5C120FBD00}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D21E3107-8B47-451D-9DC8-AF5C120FBD00}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

@@ -30,6 +30,15 @@ public class PaymentDbContext : DbContext
                 .IsUnique()
                 .HasFilter("\"Status\" = 'Succeeded'")
                 .HasDatabaseName("IX_payments_BookingId_succeeded");
+
+            // Krav: idempotente operationer. En Idempotency-Key kan kun høre til én betaling.
+            // Unikt index, så databasen afviser en dublet, også hvis samme request kommer
+            // to gange samtidig. Betalinger uden nøgle (NULL) er ikke omfattet.
+            payment.Property(p => p.IdempotencyKey).HasMaxLength(100);
+            payment.HasIndex(p => p.IdempotencyKey)
+                .IsUnique()
+                .HasFilter("\"IdempotencyKey\" IS NOT NULL")
+                .HasDatabaseName("IX_payments_IdempotencyKey");
         });
     }
 }

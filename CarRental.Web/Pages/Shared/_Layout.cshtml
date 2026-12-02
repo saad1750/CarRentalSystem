@@ -1,0 +1,51 @@
+@using System.Security.Claims
+<!DOCTYPE html>
+<html lang="da">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@(ViewData["Title"] is string t ? $"{t} – CarRental" : "CarRental")</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body>
+    <header class="topbar">
+        <nav class="container nav">
+            <a class="brand" asp-page="/Index">CarRental</a>
+
+            <ul class="nav-links">
+                <li><a asp-page="/Index">Forside</a></li>
+                @* Teammates: tilføj links til Biler, Bookinger osv. her *@
+                @if (User.IsInRole("Admin") || User.IsInRole("Employee"))
+                {
+                    <li><span class="muted">Personale</span></li>
+                }
+            </ul>
+
+            <div class="nav-user">
+                @if (User.Identity?.IsAuthenticated == true)
+                {
+                    <span class="user-name">@User.Identity.Name</span>
+                    <span class="role-badge">@User.FindFirst(ClaimTypes.Role)?.Value</span>
+                    <form method="post" asp-page="/Account/Logout" class="inline">
+                        <button type="submit" class="btn btn-link">Log ud</button>
+                    </form>
+                }
+                else
+                {
+                    <a class="btn btn-primary" asp-page="/Account/Login">Log ind</a>
+                }
+            </div>
+        </nav>
+    </header>
+
+    <main class="container main">
+        @RenderBody()
+    </main>
+
+    <footer class="footer">
+        <div class="container">&copy; @DateTime.Now.Year CarRental – semesterprojekt</div>
+    </footer>
+
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>
