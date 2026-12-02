@@ -71,6 +71,26 @@ kubectl top pods
 | booking-service | CPU > 70 %, > 10 beskeder i `booking-service.payment-events` | 1–4 |
 | payment-service | CPU > 70 %, > 10 beskeder i `payment-service.booking-events` | 1–4 |
 
+## Monitorering (Prometheus + Grafana)
+
+Installeres med Helm (kube-prometheus-stack). Ingen kodeændringer nødvendige:
+Prometheus samler CPU, hukommelse, genstarter og antal pods for alle pods i clusteret,
+og Grafana viser det som dashboards.
+
+```powershell
+winget install Helm.Helm        # én gang pr. computer (genstart PowerShell bagefter)
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm repo update
+helm install monitoring prometheus-community/kube-prometheus-stack -n monitoring --create-namespace
+kubectl get pods -n monitoring  # vent til alle er Running
+kubectl port-forward -n monitoring svc/monitoring-grafana 3000:80
+```
+
+Åbn http://localhost:3000 (bruger `admin`, password `prom-operator`).
+Gode dashboards: *Kubernetes / Compute Resources / Namespace (Pods)* med namespace `default`.
+
+Logs fra en enkelt service: `kubectl logs deployment/payment-service -f`
+
 ## Opdatér efter kodeændringer
 
 ```powershell
