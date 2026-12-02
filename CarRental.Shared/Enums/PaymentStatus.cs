@@ -6,5 +6,5 @@ public enum PaymentStatus
     Pending,     // ikke behandlet endnu
     Succeeded,   // godkendt -> booking bekræftes
     Failed,      // afvist -> booking annulleres
-    Refunded     // pengene tilbagebetalt
+    Refunded     // peangene tilbagebetalt
 }
