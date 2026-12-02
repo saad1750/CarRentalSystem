@@ -37,6 +37,10 @@ services:
       RabbitMQ__Host: rabbitmq
       RabbitMQ__Username: ${RABBITMQ_USER}
       RabbitMQ__Password: ${RABBITMQ_PASSWORD}
+      # JWT: samme nøgle som api-gateway, så gatewayen kan validere tokens
+      Jwt__Key: "${JWT_KEY:-dev-only-key-skift-mig-i-env-mindst-32-tegn!!}"
+      # Google-login: User Service tjekker at Googles ID-token er udstedt til vores app
+      Google__ClientId: ${GOOGLE_CLIENT_ID:-}
     ports: ["${USER_SERVICE_PORT}:8080"]
     depends_on:
       user-db: { condition: service_healthy }
@@ -107,6 +111,42 @@ services:
     ports: ["${NOTIFICATION_SERVICE_PORT}:8080"]
     depends_on:
       rabbitmq: { condition: service_healthy }
+
+  # ===================== Indgang: API Gateway + frontend =====================
+
+  # YARP reverse proxy – eneste indgang udefra til API'erne (/api/*).
+  api-gateway:
+    <<: *service-defaults
+    image: ${IMAGE_REGISTRY}/api-gateway:${IMAGE_TAG}
+    build: { context: ., dockerfile: CarRental.ApiGateway/Dockerfile }
+    environment:
+      <<: *service-env
+      Jwt__Key: "${JWT_KEY:-dev-only-key-skift-mig-i-env-mindst-32-tegn!!}"
+      # Overskriver localhost-adresserne i appsettings.json – Docker DNS bruger servicenavne
+      ReverseProxy__Clusters__user__Destinations__d1__Address: http://user-service:8080
+      ReverseProxy__Clusters__car__Destinations__d1__Address: http://car-service:8080
+      ReverseProxy__Clusters__booking__Destinations__d1__Address: http://booking-service:8080
+      ReverseProxy__Clusters__payment__Destinations__d1__Address: http://payment-service:8080
+    ports: ["${GATEWAY_PORT:-6010}:8080"]
+    depends_on:
+      user-service: { condition: service_started }
+      car-service: { condition: service_started }
+      booking-service: { condition: service_started }
+      payment-service: { condition: service_started }
+
+  # Razor Pages-frontend – taler kun med api-gateway.
+  web:
+    <<: *service-defaults
+    image: ${IMAGE_REGISTRY}/web:${IMAGE_TAG}
+    build: { context: ., dockerfile: CarRental.Web/Dockerfile }
+    environment:
+      <<: *service-env
+      Services__Gateway: http://api-gateway:8080
+      Authentication__Google__ClientId: ${GOOGLE_CLIENT_ID:-}
+      Authentication__Google__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
+    ports: ["${WEB_PORT:-6020}:8080"]
+    depends_on:
+      api-gateway: { condition: service_started }
 
   # ===================== Databaser (én pr. service) =====================
 
