@@ -18,11 +18,13 @@ public interface IBookingService
     // Krav: se booking-historik.
     Task<List<Booking>> GetBookingHistoryAsync(int customerId);
 
-    // Kaldes efter Payment Service bekræfter betaling.
-    Task<BookingResult> ConfirmBookingAsync(int bookingId);
+    // Kaldes når Payment Service melder gennemført betaling (payment.succeeded).
+    // Commutative: giver samme slutresultat uanset rækkefølgen af betalings-events.
+    Task<BookingResult> ConfirmBookingAsync(int bookingId, int? paymentId = null);
 
     // Kaldes hvis Payment Service melder fejlet betaling (saga-kompensation).
-    Task HandlePaymentFailedAsync(int bookingId, string? reason = null);
+    // Commutative: ignoreres, hvis betalingen allerede er modtaget.
+    Task HandlePaymentFailedAsync(int bookingId, string? reason = null, int? paymentId = null);
 
     // Saga: opgiver ventende bookinger, hvis betalingsfrist er overskredet. Returnerer antal.
     Task<int> ExpireOverdueBookingsAsync(DateTime now);

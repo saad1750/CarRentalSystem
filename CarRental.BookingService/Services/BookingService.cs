@@ -187,48 +187,145 @@ public class BookingService : IBookingService
             .ToListAsync();
     }
 
-    // Kaldes efter vellykket betaling.
-    // Idempotent: RabbitMQ leverer "mindst én gang", så samme payment.succeeded kan komme
-    // to gange. En allerede bekræftet booking bekræftes ikke igen (og sender ikke en ny mail).
-    public async Task<BookingResult> ConfirmBookingAsync(int bookingId)
+    // ---------- Commutative handlers for betalings-events ----------
+    // RabbitMQ kan levere events to gange og i forkert rækkefølge, fx payment.failed
+    // fra et første betalingsforsøg efter payment.succeeded fra et andet, eller en
+    // betaling, der først når frem efter betalingsfristen. Handlerne er derfor lavet,
+    // så slutresultatet er det samme, uanset rækkefølgen:
+    //   - Regel: en modtaget betaling vinder altid over en fejlet betaling.
+    //   - Hvert event (PaymentId + type) behandles kun én gang.
+    // succeeded -> failed  : Confirmed (failed ignoreres, betalingen er modtaget)
+    // failed -> succeeded  : Confirmed (bilen tages tilbage, hvis den stadig er ledig)
+
+    private const string PaymentSucceededType = "payment.succeeded";
+    private const string PaymentFailedType = "payment.failed";
+
+    // Kaldes når betalingen er gennemført (payment.succeeded).
+    public async Task<BookingResult> ConfirmBookingAsync(int bookingId, int? paymentId = null)
     {
         var booking = await _db.Bookings.FirstOrDefaultAsync(b => b.Id == bookingId);
         if (booking is null)
             return new BookingResult(false, "Booking not found.", null);
 
-        if (booking.Status == BookingStatus.Confirmed)
-            return new BookingResult(true, null, booking);
+        if (await IsAlreadyProcessedAsync(paymentId, PaymentSucceededType))
+            return PaymentOutcome(booking);
 
-        if (booking.Status != BookingStatus.Pending)
-            return new BookingResult(false, $"Booking cannot be confirmed in status {booking.Status}.", null);
+        MarkAsProcessed(paymentId, PaymentSucceededType, bookingId);
 
-        booking.Status = BookingStatus.Confirmed;
+        // Betalingen er sket, uanset hvad bookingens status er. Det huskes, så et
+        // senere payment.failed ikke kan gøre bookingen Failed.
+        booking.PaymentId ??= paymentId;
+        booking.PaidAt ??= DateTime.UtcNow;
+
+        var confirmedNow = false;
+        switch (booking.Status)
+        {
+            case BookingStatus.Pending:
+                booking.Status = BookingStatus.Confirmed;
+                confirmedNow = true;
+                break;
+
+            case BookingStatus.Failed:
+                // payment.failed eller timeout kom før betalingen. Betalingen vinder,
+                // så bookingen gennemføres, hvis bilen kan beholdes eller tages tilbage.
+                if (booking.CarReleasePending)
+                {
+                    // Bilen er aldrig blevet frigivet i Car Service, så den er stadig vores.
+                    booking.CarReleasePending = false;
+                    confirmedNow = true;
+                }
+                else if (await _carServiceClient.TryReserveAsync(booking.CarId))
+                {
+                    confirmedNow = true;
+                }
+                else
+                {
+                    // Bilen er booket af en anden i mellemtiden. Kunden skal have pengene tilbage.
+                    booking.RefundRequired = true;
+                }
+
+                if (confirmedNow)
+                {
+                    booking.Status = BookingStatus.Confirmed;
+                    booking.FailureReason = null;
+                    booking.CancelledAt = null;
+                }
+                break;
+
+            case BookingStatus.CancelledFree:
+            case BookingStatus.CancelledWithFee:
+                // Kunden annullerede, mens betalingen var på vej.
+                booking.RefundRequired = true;
+                break;
+
+            // Confirmed, PickedUp, Completed: betalingen er allerede registreret. Intet at gøre.
+        }
+
         await _db.SaveChangesAsync();
 
         // Krav: bekræftelse sendes asynkront, Notification Service-fejl må ikke ramme bookingen.
-        await _eventPublisher.PublishBookingConfirmedAsync(new BookingConfirmedEvent
+        // Sendes kun første gang bookingen bliver bekræftet, så kunden kun får én mail.
+        if (confirmedNow)
         {
-            BookingId = booking.Id,
-            CustomerId = booking.CustomerId,
-            CarId = booking.CarId,
-            StartDate = booking.StartDate,
-            EndDate = booking.EndDate,
-            TotalPrice = booking.TotalPrice
-        });
+            await _eventPublisher.PublishBookingConfirmedAsync(new BookingConfirmedEvent
+            {
+                BookingId = booking.Id,
+                CustomerId = booking.CustomerId,
+                CarId = booking.CarId,
+                StartDate = booking.StartDate,
+                EndDate = booking.EndDate,
+                TotalPrice = booking.TotalPrice
+            });
+        }
 
-        return new BookingResult(true, null, booking);
+        return PaymentOutcome(booking);
     }
 
     // Krav: fejlet betaling annullerer reservationen (saga-kompensation).
-    // Idempotent: kun en ventende booking kan fejle, så bilen frigives højst én gang.
-    public async Task HandlePaymentFailedAsync(int bookingId, string? reason = null)
+    public async Task HandlePaymentFailedAsync(int bookingId, string? reason = null, int? paymentId = null)
     {
         var booking = await _db.Bookings.FirstOrDefaultAsync(b => b.Id == bookingId);
-        if (booking is null || booking.Status != BookingStatus.Pending)
+        if (booking is null)
             return;
+
+        if (await IsAlreadyProcessedAsync(paymentId, PaymentFailedType))
+            return;
+
+        MarkAsProcessed(paymentId, PaymentFailedType, bookingId);
+
+        // En modtaget betaling vinder. Og kun en ventende booking kan fejle,
+        // så bilen frigives højst én gang.
+        if (booking.PaidAt is not null || booking.Status != BookingStatus.Pending)
+        {
+            await _db.SaveChangesAsync();
+            return;
+        }
 
         await FailAndCompensateAsync(booking, string.IsNullOrWhiteSpace(reason) ? "Payment failed." : $"Payment failed: {reason}");
     }
+
+    private async Task<bool> IsAlreadyProcessedAsync(int? paymentId, string eventType) =>
+        paymentId is not null &&
+        await _db.ProcessedPaymentEvents.AnyAsync(p => p.PaymentId == paymentId && p.EventType == eventType);
+
+    // Gemmes sammen med bookingens ændringer i samme SaveChanges.
+    private void MarkAsProcessed(int? paymentId, string eventType, int bookingId)
+    {
+        if (paymentId is null)
+            return;
+
+        _db.ProcessedPaymentEvents.Add(new ProcessedPaymentEvent
+        {
+            PaymentId = paymentId.Value,
+            EventType = eventType,
+            BookingId = bookingId
+        });
+    }
+
+    private static BookingResult PaymentOutcome(Booking booking) =>
+        booking.RefundRequired
+            ? new BookingResult(false, $"Payment received, but the booking is {booking.Status}. Refund required.", booking)
+            : new BookingResult(true, null, booking);
 
     // Saga-timeout: en booking, der ikke er betalt inden fristen, opgives, og bilen frigives.
     public async Task<int> ExpireOverdueBookingsAsync(DateTime now)

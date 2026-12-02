@@ -40,6 +40,17 @@ public class Booking
     // True når bilen skal frigives i Car Service, men det ikke er lykkedes endnu.
     // BookingSagaWorker prøver igen, indtil Car Service svarer.
     public bool CarReleasePending { get; set; }
+
+    // ---------- Betaling ----------
+    // Sættes når payment.succeeded er modtaget. En modtaget betaling vinder altid
+    // over payment.failed, uanset hvilken rækkefølge de to events kommer i.
+    public int? PaymentId { get; set; }
+    public DateTime? PaidAt { get; set; }
+
+    // True hvis kunden har betalt, men bookingen ikke kan gennemføres
+    // (fx annulleret, eller bilen er booket af en anden efter timeout).
+    // Personalet skal så sørge for, at pengene betales tilbage.
+    public bool RefundRequired { get; set; }
     public DateTime? CancelledAt { get; set; }
     public decimal? CancellationFee { get; set; }
 

@@ -45,7 +45,7 @@ public class PaymentEventsConsumer : RabbitMqConsumer
                 var evt = JsonSerializer.Deserialize<PaymentSucceededEvent>(body.Span, JsonOptions)
                           ?? throw new InvalidOperationException("Empty PaymentSucceededEvent");
 
-                var result = await bookingService.ConfirmBookingAsync(evt.BookingId);
+                var result = await bookingService.ConfirmBookingAsync(evt.BookingId, evt.PaymentId);
                 if (result.Success)
                     Logger.LogInformation("Booking {BookingId} confirmed after payment {PaymentId}", evt.BookingId, evt.PaymentId);
                 else
@@ -58,7 +58,7 @@ public class PaymentEventsConsumer : RabbitMqConsumer
                 var evt = JsonSerializer.Deserialize<PaymentFailedEvent>(body.Span, JsonOptions)
                           ?? throw new InvalidOperationException("Empty PaymentFailedEvent");
 
-                await bookingService.HandlePaymentFailedAsync(evt.BookingId, evt.Reason);
+                await bookingService.HandlePaymentFailedAsync(evt.BookingId, evt.Reason, evt.PaymentId);
                 Logger.LogInformation("Booking {BookingId} failed after payment {PaymentId}: {Reason}", evt.BookingId, evt.PaymentId, evt.Reason);
                 break;
             }

@@ -58,6 +58,13 @@ public static class BookingSeedData
 
     private const string PickupLocation = "København";
 
+    // Samme årsager som de fejlede betalinger i Payment Service' testdata.
+    private static readonly Dictionary<int, string> FailureReasons = new()
+    {
+        [9] = "Payment failed: Card declined",
+        [10] = "Payment failed: Insufficient funds"
+    };
+
     private static Booking Booking(int id, int customer, int car, DateTime start, DateTime end, decimal pricePerDay,
         BookingStatus status, DateTime created, DateTime? cancelledAt = null, decimal? fee = null)
     {
@@ -67,8 +74,16 @@ public static class BookingSeedData
             Status = status, CreatedAt = created, CancelledAt = cancelledAt, CancellationFee = fee,
             CarMake = Cars[car].Make, CarModel = Cars[car].Model, CarType = Cars[car].Type, PickupLocation = PickupLocation,
             PaymentDeadline = created.AddMinutes(15),
-            FailureReason = status == BookingStatus.Failed ? "Payment failed." : null
+            FailureReason = FailureReasons.GetValueOrDefault(id)
         };
+
+        // Bookinger 1-8 er betalt. Betalingen har samme id i Payment Service' testdata.
+        if (status != BookingStatus.Failed)
+        {
+            booking.PaymentId = id;
+            booking.PaidAt = created.AddMinutes(1);
+        }
+
         booking.TotalPrice = booking.CalculateTotalPrice();
         return booking;
     }

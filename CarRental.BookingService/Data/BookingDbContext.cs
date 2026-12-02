@@ -11,6 +11,7 @@ public class BookingDbContext : DbContext
 
     public DbSet<Booking> Bookings => Set<Booking>();
     public DbSet<IdempotencyRecord> IdempotencyKeys => Set<IdempotencyRecord>();
+    public DbSet<ProcessedPaymentEvent> ProcessedPaymentEvents => Set<ProcessedPaymentEvent>();
 
     // Afhentning/aflevering er lokale tidspunkter på den ene udlejningslokation, så de
     // gemmes som "timestamp without time zone". Kind fjernes, så både
@@ -50,6 +51,15 @@ public class BookingDbContext : DbContext
             booking.HasIndex(b => new { b.CarId, b.Status });
 
             // DurationInDays og CanBeCancelled beregnes og gemmes ikke.
+        });
+
+        modelBuilder.Entity<ProcessedPaymentEvent>(processed =>
+        {
+            processed.ToTable("processed_payment_events");
+
+            // Samme event (betaling + type) kan kun registreres én gang.
+            processed.HasKey(p => new { p.PaymentId, p.EventType });
+            processed.Property(p => p.EventType).HasMaxLength(50);
         });
 
         modelBuilder.Entity<IdempotencyRecord>(record =>

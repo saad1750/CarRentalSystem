@@ -1,4 +1,5 @@
 using CarRental.BookingService.Data;
+using CarRental.BookingService.Models;
 using CarRental.BookingService.Services;
 using CarRental.Shared.DTOs;
 using CarRental.Shared.Enums;
@@ -374,6 +375,125 @@ public class BookingServiceTests
 
         Assert.That(_cars.Reserved, Does.Contain(CarId));
         Assert.That(_cars.Released, Does.Contain(CarId));
+    }
+
+    // ---------- Commutative handlers: rækkefølgen af betalings-events er ligegyldig ----------
+
+    private async Task<Booking> NewBookingAsync(int carId = CarId) =>
+        (await _sut.CreateBookingAsync(CustomerId, carId, DateTime.UtcNow.AddDays(10), DateTime.UtcNow.AddDays(12))).Booking!;
+
+    [Test]
+    public async Task Payment_SucceededThenFailed_EndsConfirmed()
+    {
+        var booking = await NewBookingAsync();
+
+        await _sut.ConfirmBookingAsync(booking.Id, paymentId: 2);
+        await _sut.HandlePaymentFailedAsync(booking.Id, "Card declined", paymentId: 1);
+
+        Assert.That(booking.Status, Is.EqualTo(BookingStatus.Confirmed));
+        Assert.That(_cars.Released, Is.Empty);
+    }
+
+    [Test]
+    public async Task Payment_FailedThenSucceeded_EndsConfirmed()
+    {
+        var booking = await NewBookingAsync();
+
+        await _sut.HandlePaymentFailedAsync(booking.Id, "Card declined", paymentId: 1);
+        await _sut.ConfirmBookingAsync(booking.Id, paymentId: 2);
+
+        Assert.That(booking.Status, Is.EqualTo(BookingStatus.Confirmed));
+        Assert.That(booking.FailureReason, Is.Null);
+        Assert.That(booking.RefundRequired, Is.False);
+        Assert.That(_events.Published, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task Payment_BothOrders_GiveSameResult()
+    {
+        var first = await NewBookingAsync(carId: 1);
+        await _sut.ConfirmBookingAsync(first.Id, paymentId: 11);
+        await _sut.HandlePaymentFailedAsync(first.Id, "Card declined", paymentId: 10);
+
+        var second = await NewBookingAsync(carId: 2);
+        await _sut.HandlePaymentFailedAsync(second.Id, "Card declined", paymentId: 20);
+        await _sut.ConfirmBookingAsync(second.Id, paymentId: 21);
+
+        Assert.That(second.Status, Is.EqualTo(first.Status));
+        Assert.That(second.PaidAt, Is.Not.Null);
+        Assert.That(second.RefundRequired, Is.EqualTo(first.RefundRequired));
+        Assert.That(_events.Published, Has.Count.EqualTo(2)); // én bekræftelse pr. booking
+    }
+
+    [Test]
+    public async Task Payment_ArrivesWhileCarReleaseIsPending_KeepsCarWithoutNewReservation()
+    {
+        var booking = await NewBookingAsync();
+        _cars.ReleaseSucceeds = false;
+
+        await _sut.HandlePaymentFailedAsync(booking.Id, "Card declined", paymentId: 1);
+        await _sut.ConfirmBookingAsync(booking.Id, paymentId: 2);
+
+        Assert.That(booking.Status, Is.EqualTo(BookingStatus.Confirmed));
+        Assert.That(booking.CarReleasePending, Is.False);
+        Assert.That(_cars.Reserved, Has.Count.EqualTo(1));
+        Assert.That(await _sut.RetryCarReleasesAsync(), Is.EqualTo(0));
+    }
+
+    [Test]
+    public async Task Payment_AfterTimeout_CarStillFree_BookingIsConfirmed()
+    {
+        var booking = await NewBookingAsync();
+        await _sut.ExpireOverdueBookingsAsync(booking.PaymentDeadline.AddSeconds(1));
+
+        var result = await _sut.ConfirmBookingAsync(booking.Id, paymentId: 1);
+
+        Assert.That(result.Success, Is.True);
+        Assert.That(booking.Status, Is.EqualTo(BookingStatus.Confirmed));
+        Assert.That(_cars.Reserved, Has.Count.EqualTo(2)); // reserveret, frigivet, reserveret igen
+    }
+
+    [Test]
+    public async Task Payment_AfterTimeout_CarTakenByOthers_RefundRequired()
+    {
+        var booking = await NewBookingAsync();
+        await _sut.ExpireOverdueBookingsAsync(booking.PaymentDeadline.AddSeconds(1));
+        _cars.ReserveSucceeds = false; // en anden kunde har nået at booke bilen
+
+        var result = await _sut.ConfirmBookingAsync(booking.Id, paymentId: 1);
+
+        Assert.That(result.Success, Is.False);
+        Assert.That(booking.Status, Is.EqualTo(BookingStatus.Failed));
+        Assert.That(booking.RefundRequired, Is.True);
+        Assert.That(booking.PaidAt, Is.Not.Null);
+    }
+
+    [Test]
+    public async Task Payment_AfterCustomerCancelled_RefundRequired()
+    {
+        var booking = await NewBookingAsync();
+        await _sut.CancelBookingAsync(booking.Id);
+
+        await _sut.ConfirmBookingAsync(booking.Id, paymentId: 1);
+
+        Assert.That(booking.Status, Is.EqualTo(BookingStatus.CancelledFree));
+        Assert.That(booking.RefundRequired, Is.True);
+        Assert.That(_events.Published, Is.Empty);
+    }
+
+    [Test]
+    public async Task Payment_SameEventTwice_IsProcessedOnce()
+    {
+        var booking = await NewBookingAsync();
+
+        await _sut.HandlePaymentFailedAsync(booking.Id, "Card declined", paymentId: 1);
+        await _sut.ConfirmBookingAsync(booking.Id, paymentId: 2);
+        await _sut.HandlePaymentFailedAsync(booking.Id, "Card declined", paymentId: 1); // dublet
+        await _sut.ConfirmBookingAsync(booking.Id, paymentId: 2);                        // dublet
+
+        Assert.That(booking.Status, Is.EqualTo(BookingStatus.Confirmed));
+        Assert.That(_cars.Released, Has.Count.EqualTo(1));
+        Assert.That(_events.Published, Has.Count.EqualTo(1));
     }
 }
 
