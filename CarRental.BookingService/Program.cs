@@ -36,6 +36,10 @@ builder.Services.AddSingleton<RabbitMqPublisher>();
 builder.Services.AddSingleton<IEventPublisher, RabbitMqEventPublisher>();   // booking.confirmed -> Notification
 builder.Services.AddHostedService<PaymentEventsConsumer>();                  // payment.* <- Payment
 
+// Saga: betalingsfrist og genforsøg af kompenserende handlinger (se BookingService).
+builder.Services.Configure<SagaOptions>(builder.Configuration.GetSection(SagaOptions.SectionName));
+builder.Services.AddHostedService<BookingSagaWorker>();
+
 var app = builder.Build();
 
 // Opret tabeller og indsæt testdata (se Data/DatabaseInitializer.cs).

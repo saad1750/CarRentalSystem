@@ -32,8 +32,11 @@ public class BookingServiceTests
         _cars = new FakeCarServiceClient();
         _users = new FakeUserServiceClient();
         _events = new FakeEventPublisher();
+        _options = options;
         _sut = new BookingSvc(new BookingDbContext(options), _cars, _users, _events);
     }
+
+    private DbContextOptions<BookingDbContext> _options = null!;
 
     // ---------- Oprettelse ----------
 
@@ -266,6 +269,121 @@ public class BookingServiceTests
 
         Assert.That(_events.Published, Has.Count.EqualTo(1));
     }
+
+    // ---------- Saga: reservér bil -> betaling -> bekræft, med kompensation ----------
+
+    [Test]
+    public async Task Saga_NewBooking_WaitsForPaymentWithDeadline()
+    {
+        var booking = (await _sut.CreateBookingAsync(CustomerId, CarId, DateTime.UtcNow.AddDays(10), DateTime.UtcNow.AddDays(12))).Booking!;
+
+        Assert.That(booking.Status, Is.EqualTo(BookingStatus.Pending));
+        Assert.That(booking.PaymentDeadline, Is.EqualTo(booking.CreatedAt.AddMinutes(15)));
+        Assert.That(_cars.Reserved, Does.Contain(CarId));
+    }
+
+    [Test]
+    public async Task Saga_PaymentSucceeded_BookingIsConfirmedAndCarStaysReserved()
+    {
+        var booking = (await _sut.CreateBookingAsync(CustomerId, CarId, DateTime.UtcNow.AddDays(10), DateTime.UtcNow.AddDays(12))).Booking!;
+
+        await _sut.ConfirmBookingAsync(booking.Id);
+        var expired = await _sut.ExpireOverdueBookingsAsync(DateTime.UtcNow.AddHours(1));
+
+        Assert.That(booking.Status, Is.EqualTo(BookingStatus.Confirmed));
+        Assert.That(expired, Is.EqualTo(0));
+        Assert.That(_cars.Released, Is.Empty);
+    }
+
+    [Test]
+    public async Task Saga_PaymentFailed_StoresReasonAndReleasesCar()
+    {
+        var booking = (await _sut.CreateBookingAsync(CustomerId, CarId, DateTime.UtcNow.AddDays(10), DateTime.UtcNow.AddDays(12))).Booking!;
+
+        await _sut.HandlePaymentFailedAsync(booking.Id, "Card declined");
+
+        Assert.That(booking.Status, Is.EqualTo(BookingStatus.Failed));
+        Assert.That(booking.FailureReason, Is.EqualTo("Payment failed: Card declined"));
+        Assert.That(booking.CarReleasePending, Is.False);
+        Assert.That(_cars.Released, Is.EqualTo(new[] { CarId }));
+    }
+
+    [Test]
+    public async Task Saga_PaymentFailedTwice_ReleasesCarOnlyOnce()
+    {
+        var booking = (await _sut.CreateBookingAsync(CustomerId, CarId, DateTime.UtcNow.AddDays(10), DateTime.UtcNow.AddDays(12))).Booking!;
+
+        await _sut.HandlePaymentFailedAsync(booking.Id);
+        await _sut.HandlePaymentFailedAsync(booking.Id);
+
+        Assert.That(_cars.Released, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task Saga_NoPaymentBeforeDeadline_BookingExpiresAndCarIsReleased()
+    {
+        var booking = (await _sut.CreateBookingAsync(CustomerId, CarId, DateTime.UtcNow.AddDays(10), DateTime.UtcNow.AddDays(12))).Booking!;
+
+        var expired = await _sut.ExpireOverdueBookingsAsync(booking.PaymentDeadline.AddSeconds(1));
+
+        Assert.That(expired, Is.EqualTo(1));
+        Assert.That(booking.Status, Is.EqualTo(BookingStatus.Failed));
+        Assert.That(booking.FailureReason, Is.EqualTo("Payment was not received in time."));
+        Assert.That(_cars.Released, Does.Contain(CarId));
+    }
+
+    [Test]
+    public async Task Saga_BeforeDeadline_BookingKeepsWaiting()
+    {
+        var booking = (await _sut.CreateBookingAsync(CustomerId, CarId, DateTime.UtcNow.AddDays(10), DateTime.UtcNow.AddDays(12))).Booking!;
+
+        var expired = await _sut.ExpireOverdueBookingsAsync(booking.PaymentDeadline.AddSeconds(-1));
+
+        Assert.That(expired, Is.EqualTo(0));
+        Assert.That(booking.Status, Is.EqualTo(BookingStatus.Pending));
+        Assert.That(_cars.Released, Is.Empty);
+    }
+
+    [Test]
+    public async Task Saga_CarServiceDownDuringCompensation_ReleaseIsRetriedLater()
+    {
+        var booking = (await _sut.CreateBookingAsync(CustomerId, CarId, DateTime.UtcNow.AddDays(10), DateTime.UtcNow.AddDays(12))).Booking!;
+        _cars.ReleaseSucceeds = false;
+
+        await _sut.HandlePaymentFailedAsync(booking.Id);
+
+        Assert.That(booking.Status, Is.EqualTo(BookingStatus.Failed));
+        Assert.That(booking.CarReleasePending, Is.True);
+
+        // Car Service er oppe igen, og workeren prøver igen.
+        _cars.ReleaseSucceeds = true;
+        var released = await _sut.RetryCarReleasesAsync();
+
+        Assert.That(released, Is.EqualTo(1));
+        Assert.That(booking.CarReleasePending, Is.False);
+        Assert.That(_cars.Released, Does.Contain(CarId));
+    }
+
+    [Test]
+    public void Saga_BookingCannotBeSaved_ReservedCarIsReleased()
+    {
+        var sut = new BookingSvc(new FailingBookingDbContext(_options), _cars, _users, _events);
+
+        Assert.ThrowsAsync<DbUpdateException>(() =>
+            sut.CreateBookingAsync(CustomerId, CarId, DateTime.UtcNow.AddDays(10), DateTime.UtcNow.AddDays(12)));
+
+        Assert.That(_cars.Reserved, Does.Contain(CarId));
+        Assert.That(_cars.Released, Does.Contain(CarId));
+    }
+}
+
+// Database, der fejler ved gem. Bruges til at teste sagaens kompensation.
+public class FailingBookingDbContext : BookingDbContext
+{
+    public FailingBookingDbContext(DbContextOptions<BookingDbContext> options) : base(options) { }
+
+    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) =>
+        throw new DbUpdateException("Simulated database failure");
 }
 
 // ---------- Fakes: falske udgaver af Car Service, User Service og RabbitMQ ----------
@@ -297,10 +415,13 @@ public class FakeCarServiceClient : ICarServiceClient
         return Task.FromResult(ReserveSucceeds);
     }
 
-    public Task ReleaseAsync(int carId)
+    // Sæt til false for at simulere, at Car Service er nede.
+    public bool ReleaseSucceeds { get; set; } = true;
+
+    public Task<bool> ReleaseAsync(int carId)
     {
-        Released.Add(carId);
-        return Task.CompletedTask;
+        if (ReleaseSucceeds) Released.Add(carId);
+        return Task.FromResult(ReleaseSucceeds);
     }
 }
 

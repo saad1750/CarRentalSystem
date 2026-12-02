@@ -49,8 +49,16 @@ public class CarServiceClient : ICarServiceClient
         return response.IsSuccessStatusCode;
     }
 
-    public async Task ReleaseAsync(int carId)
+    public async Task<bool> ReleaseAsync(int carId)
     {
-        await _httpClient.PostAsync($"api/car/{carId}/release", content: null);
+        try
+        {
+            var response = await _httpClient.PostAsync($"api/car/{carId}/release", content: null);
+            return response.IsSuccessStatusCode;
+        }
+        catch (HttpRequestException)
+        {
+            return false;
+        }
     }
 }

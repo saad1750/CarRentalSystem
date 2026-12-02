@@ -65,7 +65,9 @@ public static class BookingSeedData
         {
             Id = id, CustomerId = customer, CarId = car, StartDate = start, EndDate = end, PricePerDay = pricePerDay,
             Status = status, CreatedAt = created, CancelledAt = cancelledAt, CancellationFee = fee,
-            CarMake = Cars[car].Make, CarModel = Cars[car].Model, CarType = Cars[car].Type, PickupLocation = PickupLocation
+            CarMake = Cars[car].Make, CarModel = Cars[car].Model, CarType = Cars[car].Type, PickupLocation = PickupLocation,
+            PaymentDeadline = created.AddMinutes(15),
+            FailureReason = status == BookingStatus.Failed ? "Payment failed." : null
         };
         booking.TotalPrice = booking.CalculateTotalPrice();
         return booking;

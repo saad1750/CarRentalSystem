@@ -28,6 +28,18 @@ public class Booking
 
     public BookingStatus Status { get; set; } = BookingStatus.Pending;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    // ---------- Saga ----------
+    // Senest tidspunkt for betaling. Er bookingen stadig Pending derefter,
+    // opgives den, og bilen frigives (se BookingSagaWorker).
+    public DateTime PaymentDeadline { get; set; }
+
+    // Hvorfor sagaen fejlede, fx "Payment failed." eller "Payment was not received in time.".
+    public string? FailureReason { get; set; }
+
+    // True når bilen skal frigives i Car Service, men det ikke er lykkedes endnu.
+    // BookingSagaWorker prøver igen, indtil Car Service svarer.
+    public bool CarReleasePending { get; set; }
     public DateTime? CancelledAt { get; set; }
     public decimal? CancellationFee { get; set; }
 

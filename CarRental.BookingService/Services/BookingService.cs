@@ -6,27 +6,42 @@ using CarRental.BookingService.Models;
 using CarRental.Shared.Enums;
 using CarRental.Shared.Events;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace CarRental.BookingService.Services;
 
 // Gemmer bookinger i PostgreSQL via EF Core (BookingDbContext).
+//
+// Booking-sagaen: reservér bil -> betaling -> bekræft.
+// Booking Service er orkestrator og holder styr på, hvor langt hver booking er nået:
+//   1. Reservér bil (REST til Car Service)    -> booking gemmes som Pending med betalingsfrist
+//   2. Betaling     (payment.* via RabbitMQ)  -> venter på Payment Service
+//   3. Bekræft                                -> Confirmed, booking.confirmed sendes til Notification
+// Fejler et trin, køres kompenserende handlinger, så bilen aldrig forbliver reserveret:
+//   - bookingen kan ikke gemmes efter reservation  -> bilen frigives med det samme
+//   - payment.failed                               -> Failed + bilen frigives
+//   - ingen betaling inden fristen                 -> Failed + bilen frigives (BookingSagaWorker)
+//   - Car Service svarer ikke ved frigivelse       -> CarReleasePending, prøves igen (BookingSagaWorker)
 public class BookingService : IBookingService
 {
     private readonly BookingDbContext _db;
     private readonly ICarServiceClient _carServiceClient;
     private readonly IUserServiceClient _userServiceClient;
     private readonly IEventPublisher _eventPublisher;
+    private readonly TimeSpan _paymentTimeout;
 
     public BookingService(
         BookingDbContext db,
         ICarServiceClient carServiceClient,
         IUserServiceClient userServiceClient,
-        IEventPublisher eventPublisher)
+        IEventPublisher eventPublisher,
+        IOptions<SagaOptions>? sagaOptions = null)
     {
         _db = db;
         _carServiceClient = carServiceClient;
         _userServiceClient = userServiceClient;
         _eventPublisher = eventPublisher;
+        _paymentTimeout = TimeSpan.FromMinutes((sagaOptions?.Value ?? new SagaOptions()).PaymentTimeoutMinutes);
     }
 
     // Krav: booking af bil — tjekker duplikat, eligibility, tilgængelighed,
@@ -79,6 +94,8 @@ public class BookingService : IBookingService
             return new BookingResult(false, "Car was just reserved by another customer.", null);
         }
 
+        // Saga trin 1 er gennemført: bilen er reserveret. Nu venter bookingen på betaling.
+        var now = DateTime.UtcNow;
         var booking = new Booking
         {
             CustomerId = customerId,
@@ -86,6 +103,8 @@ public class BookingService : IBookingService
             StartDate = startDate,
             EndDate = endDate,
             Status = BookingStatus.Pending,
+            CreatedAt = now,
+            PaymentDeadline = now + _paymentTimeout,
 
             // Snapshot: pris og bilinfo kopieres fra Car Service nu og ændres
             // ikke, selv hvis bilen senere ændres.
@@ -111,7 +130,18 @@ public class BookingService : IBookingService
             });
         }
 
-        await _db.SaveChangesAsync();
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch (Exception)
+        {
+            // Kompensation: bilen er reserveret i Car Service, men bookingen blev ikke
+            // gemt (fx databasen er nede). Frigiv bilen, så den ikke er låst for evigt.
+            await _carServiceClient.ReleaseAsync(carId);
+            throw;
+        }
+
         return new BookingResult(true, null, booking);
     }
 
@@ -189,19 +219,72 @@ public class BookingService : IBookingService
         return new BookingResult(true, null, booking);
     }
 
-    // Krav: fejlet betaling annullerer reservationen.
+    // Krav: fejlet betaling annullerer reservationen (saga-kompensation).
     // Idempotent: kun en ventende booking kan fejle, så bilen frigives højst én gang.
-    public async Task HandlePaymentFailedAsync(int bookingId)
+    public async Task HandlePaymentFailedAsync(int bookingId, string? reason = null)
     {
         var booking = await _db.Bookings.FirstOrDefaultAsync(b => b.Id == bookingId);
         if (booking is null || booking.Status != BookingStatus.Pending)
             return;
 
+        await FailAndCompensateAsync(booking, string.IsNullOrWhiteSpace(reason) ? "Payment failed." : $"Payment failed: {reason}");
+    }
+
+    // Saga-timeout: en booking, der ikke er betalt inden fristen, opgives, og bilen frigives.
+    public async Task<int> ExpireOverdueBookingsAsync(DateTime now)
+    {
+        var overdue = await _db.Bookings
+            .Where(b => b.Status == BookingStatus.Pending && b.PaymentDeadline < now)
+            .ToListAsync();
+
+        foreach (var booking in overdue)
+            await FailAndCompensateAsync(booking, "Payment was not received in time.");
+
+        return overdue.Count;
+    }
+
+    // Prøver igen at frigive biler, hvor Car Service ikke svarede sidst.
+    public async Task<int> RetryCarReleasesAsync()
+    {
+        var pending = await _db.Bookings.Where(b => b.CarReleasePending).ToListAsync();
+
+        var released = 0;
+        foreach (var booking in pending)
+        {
+            if (await TryReleaseCarAsync(booking))
+                released++;
+        }
+
+        return released;
+    }
+
+    // Kompensation: bookingen fejler, og bilen frigives i Car Service.
+    // Status gemmes først, så bookingen er Failed, selv hvis frigivelsen fejler.
+    private async Task FailAndCompensateAsync(Booking booking, string reason)
+    {
         booking.Status = BookingStatus.Failed;
+        booking.FailureReason = reason.Length > 200 ? reason[..200] : reason;
         booking.CancelledAt = DateTime.UtcNow;
+        booking.CarReleasePending = true;
         await _db.SaveChangesAsync();
 
-        await _carServiceClient.ReleaseAsync(booking.CarId);
+        await TryReleaseCarAsync(booking);
+    }
+
+    // Frigiver bilen. Lykkes det ikke, bliver CarReleasePending stående,
+    // og BookingSagaWorker prøver igen senere.
+    private async Task<bool> TryReleaseCarAsync(Booking booking)
+    {
+        booking.CarReleasePending = true;
+        if (!await _carServiceClient.ReleaseAsync(booking.CarId))
+        {
+            await _db.SaveChangesAsync();
+            return false;
+        }
+
+        booking.CarReleasePending = false;
+        await _db.SaveChangesAsync();
+        return true;
     }
 
     // Krav: gratis annullering op til 48 timer før, ellers 25% gebyr,
@@ -231,7 +314,7 @@ public class BookingService : IBookingService
         booking.CancelledAt = now;
         await _db.SaveChangesAsync();
 
-        await _carServiceClient.ReleaseAsync(booking.CarId);
+        await TryReleaseCarAsync(booking);
 
         return new BookingResult(true, null, booking);
     }
@@ -263,7 +346,7 @@ public class BookingService : IBookingService
 
         booking.Status = BookingStatus.Completed;
         await _db.SaveChangesAsync();
-        await _carServiceClient.ReleaseAsync(booking.CarId);
+        await TryReleaseCarAsync(booking);
 
         return new BookingResult(true, null, booking);
     }

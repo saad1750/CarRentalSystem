@@ -38,6 +38,11 @@ public class BookingDbContext : DbContext
 
             booking.Property(b => b.CancellationFee).HasPrecision(10, 2);
             booking.Property(b => b.Status).HasConversion<string>().HasMaxLength(20);
+            booking.Property(b => b.FailureReason).HasMaxLength(200);
+
+            // Saga-workeren leder efter ventende bookinger og biler, der mangler at blive frigivet.
+            booking.HasIndex(b => new { b.Status, b.PaymentDeadline });
+            booking.HasIndex(b => b.CarReleasePending);
 
             // CustomerId og CarId er id'er fra andre services' databaser –
             // ingen foreign keys på tværs af services, kun indexes til opslag.

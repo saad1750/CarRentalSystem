@@ -21,8 +21,14 @@ public interface IBookingService
     // Kaldes efter Payment Service bekræfter betaling.
     Task<BookingResult> ConfirmBookingAsync(int bookingId);
 
-    // Kaldes hvis Payment Service melder fejlet betaling.
-    Task HandlePaymentFailedAsync(int bookingId);
+    // Kaldes hvis Payment Service melder fejlet betaling (saga-kompensation).
+    Task HandlePaymentFailedAsync(int bookingId, string? reason = null);
+
+    // Saga: opgiver ventende bookinger, hvis betalingsfrist er overskredet. Returnerer antal.
+    Task<int> ExpireOverdueBookingsAsync(DateTime now);
+
+    // Saga: prøver igen at frigive biler, hvor Car Service ikke svarede. Returnerer antal frigivet.
+    Task<int> RetryCarReleasesAsync();
 
     // Personale-funktioner.
     Task<BookingResult> ConfirmPickupAsync(int bookingId);
