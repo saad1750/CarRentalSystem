@@ -123,7 +123,7 @@ Alle id'er er tal i kronologisk rækkefølge, og alle brugere har kodeordet **`T
 | 9 | 1 Lars | 2 Fiat | 5.–6. dec. | Failed | 249 kr, Failed (Card declined) |
 | 10 | 3 Ahmed | 6 RAV4 | 10.–13. dec. | Failed | 1.947 kr, Failed (Insufficient funds) |
 
-**Hurtig test i Swagger:** `POST /api/booking` (port 6003) med `{"customerId": 1, "carId": 7, "startDate": "2027-01-10T10:00:00", "endDate": "2027-01-12T10:00:00"}`, og betal med `POST /api/payment` (port 6005) med `{"bookingId": <id fra svaret>, "amount": 2198}`. Prøv kunde 9 eller 10, eller bil 8, for at se reglerne afvise.
+**Hurtig test i Swagger:** `POST /api/booking` (port 6003) med `{"customerId": 1, "carId": 7, "startDate": "2027-01-10T10:00:00", "endDate": "2027-01-12T10:00:00"}`, og betal med `POST /api/v1/payments` (port 6005) med `{"bookingId": <id fra svaret>, "amount": 2198}`. Prøv kunde 9 eller 10, eller bil 8, for at se reglerne afvise.
 
 ## CI/CD
 

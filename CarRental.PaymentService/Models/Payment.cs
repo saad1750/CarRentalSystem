@@ -13,4 +13,8 @@ public class Payment
 
     // Sættes kun ved Failed.
     public string? FailureReason { get; set; }
+
+    // Krav: idempotente operationer. Sendes af klienten i headeren "Idempotency-Key"
+    // (fx en GUID pr. betalingsforsøg). Samme nøgle sendt igen = samme betaling, ingen ny.
+    public string? IdempotencyKey { get; set; }
 }

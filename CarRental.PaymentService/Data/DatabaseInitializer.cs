@@ -4,12 +4,12 @@ namespace CarRental.PaymentService.Data;
 
 // Køres én gang ved opstart (se Program.cs):
 //  1. venter på at databasen er klar (Postgres-containeren kan være lidt længere om at starte)
-//  2. opretter tabellerne ud fra DbContext-modellen, hvis de ikke findes
+//  2. kører de EF Core-migrations i Migrations/, som databasen ikke har fået endnu
 //  3. indsætter testdata, hvis "Database:SeedTestData" er true og tabellerne er tomme
 //
-// NB: EnsureCreated laver skemaet første gang, men opdaterer det ikke ved senere
-// ændringer i modellen. Ændres modellen, så nulstil databasen med
-// "docker compose down -v". Før deployment skiftes til EF Core Migrations.
+// Krav: databaseversionering med et migrationsværktøj. Ændres modellen, laves en ny
+// migration med: dotnet ef migrations add <Navn> --project CarRental.PaymentService
+// Databasen opdateres så automatisk ved næste opstart – der skal ikke nulstilles.
 public static class DatabaseInitializer
 {
     private const int MaxAttempts = 10;
@@ -30,10 +30,10 @@ public static class DatabaseInitializer
                 using var scope = app.Services.CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<TContext>();
 
-                var created = await db.Database.EnsureCreatedAsync();
-                logger.LogInformation(created
-                    ? "Database schema created for {Context}"
-                    : "Database schema already exists for {Context}", typeof(TContext).Name);
+                var pending = (await db.Database.GetPendingMigrationsAsync()).ToList();
+                await db.Database.MigrateAsync();
+                logger.LogInformation("Applied {Count} migration(s) for {Context}: {Migrations}",
+                    pending.Count, typeof(TContext).Name, string.Join(", ", pending));
 
                 if (seedTestData)
                     await seed(db);
