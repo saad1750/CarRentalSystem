@@ -37,3 +37,6 @@ app.UseHttpsRedirection();
 app.UseAuthorization();
 app.MapControllers();
 app.Run();
+
+// Gør Program synlig for integrationstestene (WebApplicationFactory<Program>).
+public partial class Program { }
