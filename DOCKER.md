@@ -30,6 +30,8 @@ docker compose down           # stop (tilføj -v for at slette DB-data)
 | Booking | http://localhost:6003/swagger |
 | Notification | http://localhost:6004/swagger |
 | Payment | http://localhost:6005/swagger |
+| **Frontend (Web)** | http://localhost:6020 |
+| API Gateway | http://localhost:6010/health – alle API'er under http://localhost:6010/api/... |
 | RabbitMQ UI | http://localhost:15672 (login fra `.env`) – se køer under *Queues* |
 
 ## Vigtige designvalg

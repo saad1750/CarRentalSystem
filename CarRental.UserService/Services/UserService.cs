@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using CarRental.Shared.DTOs;
+using CarRental.UserService.Auth;
 using CarRental.UserService.Data;
 using CarRental.UserService.Models;
 using Microsoft.EntityFrameworkCore;
@@ -20,6 +21,8 @@ public class UserService : IUserService
     // Krav: registrering.
     public async Task<Customer?> RegisterCustomerAsync(Customer customer, string plainTextPassword)
     {
+        customer.Email = NormalizeEmail(customer.Email);
+
         if (await _db.Users.AnyAsync(u => u.Email == customer.Email))
             return null; // email allerede i brug
 
@@ -41,12 +44,63 @@ public class UserService : IUserService
     }
 
     // Krav: login – én tabel for alle roller, så ét opslag er nok.
+    // BCrypt-hashen indeholder sit eget salt, så vi henter brugeren på email
+    // og verificerer kodeordet bagefter (man kan ikke slå op på hashen).
     public async Task<User?> LoginAsync(string email, string plainTextPassword)
     {
-        var hash = HashPassword(plainTextPassword);
-        return await _db.Users.AsNoTracking()
-            .FirstOrDefaultAsync(u => u.Email == email && u.PasswordHash == hash);
+        var normalized = NormalizeEmail(email);
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Email == normalized);
+
+        if (user is null || !VerifyPassword(plainTextPassword, user.PasswordHash, out var needsRehash))
+            return null;
+
+        // Gamle SHA256-hashes (fra før BCrypt) opgraderes stille ved første login,
+        // så eksisterende databaser ikke skal nulstilles.
+        if (needsRehash)
+        {
+            user.PasswordHash = HashPassword(plainTextPassword);
+            await _db.SaveChangesAsync();
+        }
+
+        return user;
     }
+
+    // Krav: Google-login. Google har allerede verificeret emailen (tjekket i GoogleTokenValidator),
+    // så en eksisterende bruger med samme email kobles på – ellers oprettes en ny kunde.
+    // Nye Google-kunder har ingen fødselsdato/kørekort endnu og er derfor ikke
+    // "eligible" før profilen er udfyldt.
+    public async Task<User> GetOrCreateGoogleUserAsync(GoogleUserInfo googleUser)
+    {
+        var email = NormalizeEmail(googleUser.Email);
+
+        var existing = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email == email);
+        if (existing is not null)
+            return existing;
+
+        var customer = new Customer
+        {
+            FullName = googleUser.FullName,
+            Email = email,
+            PasswordHash = string.Empty // ingen lokalt kodeord – kan kun logge ind via Google
+        };
+
+        _db.Customers.Add(customer);
+
+        try
+        {
+            await _db.SaveChangesAsync();
+            return customer;
+        }
+        catch (DbUpdateException)
+        {
+            // Samme Google-bruger loggede ind to gange samtidig – brug den der blev gemt.
+            _db.Entry(customer).State = EntityState.Detached;
+            return await _db.Users.AsNoTracking().FirstAsync(u => u.Email == email);
+        }
+    }
+
+    public Task<User?> GetUserByIdAsync(int userId) =>
+        _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
 
     public Task<Customer?> GetCustomerByIdAsync(int customerId) =>
         _db.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == customerId);
@@ -90,12 +144,29 @@ public class UserService : IUserService
         };
     }
 
-    // Midlertidig simpel hashing — skift til ASP.NET Identity/BCrypt før produktion.
+    // Krav: kodeord gemmes aldrig i klartekst. BCrypt (work factor 11) med indbygget salt.
     // internal, så testdata kan bruge samme hashing.
-    internal static string HashPassword(string password)
+    internal static string HashPassword(string password) => BCrypt.Net.BCrypt.HashPassword(password);
+
+    // needsRehash = true når hashen er det gamle SHA256-format og bør opgraderes.
+    internal static bool VerifyPassword(string password, string storedHash, out bool needsRehash)
     {
-        var bytes = Encoding.UTF8.GetBytes(password);
-        var hash = SHA256.HashData(bytes);
-        return Convert.ToBase64String(hash);
+        needsRehash = false;
+
+        if (string.IsNullOrEmpty(storedHash))
+            return false; // fx Google-brugere uden lokalt kodeord
+
+        if (storedHash.StartsWith("$2"))
+            return BCrypt.Net.BCrypt.Verify(password, storedHash);
+
+        // Bagudkompatibilitet: usaltet SHA256 (base64) fra den første version.
+        var legacy = Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(password)));
+        if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(legacy), Encoding.UTF8.GetBytes(storedHash)))
+            return false;
+
+        needsRehash = true;
+        return true;
     }
+
+    private static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
 }

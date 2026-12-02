@@ -1,6 +1,9 @@
+using CarRental.UserService.Auth;
 using CarRental.UserService.Data;
 using CarRental.UserService.Services;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -10,8 +13,24 @@ builder.Services.AddControllers();
 // Lader Swagger læse endpoint-info fra controllerne.
 builder.Services.AddEndpointsApiExplorer();
 
-// Genererer OpenAPI/Swagger-dokumentationen.
-builder.Services.AddSwaggerGen();
+// Swagger med "Authorize"-knap, så man kan indsætte en JWT og teste beskyttede endpoints.
+builder.Services.AddSwaggerGen(options =>
+{
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        Description = "Indsæt token fra POST /api/auth/login"
+    });
+    options.AddSecurityRequirement(new OpenApiSecurityRequirement
+    {
+        {
+            new OpenApiSecurityScheme { Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" } },
+            Array.Empty<string>()
+        }
+    });
+});
 
 // PostgreSQL via EF Core. Connection string kommer fra "ConnectionStrings:Default"
 // (appsettings.json lokalt, miljøvariablen ConnectionStrings__Default i Docker).
@@ -21,6 +40,25 @@ builder.Services.AddDbContext<UserDbContext>(options =>
 
 // Scoped: én DbContext pr. request.
 builder.Services.AddScoped<IUserService, UserService>();
+
+// ---------- Authentication: JWT ----------
+// Krav: login med roller. User Service udsteder tokens (JwtTokenService) og validerer dem selv.
+var jwtSection = builder.Configuration.GetSection(JwtOptions.SectionName);
+builder.Services.Configure<JwtOptions>(jwtSection);
+var jwtOptions = jwtSection.Get<JwtOptions>() ?? new JwtOptions();
+
+builder.Services.AddSingleton<ITokenService, JwtTokenService>();
+builder.Services.AddSingleton<IGoogleTokenValidator, GoogleTokenValidator>();
+
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.MapInboundClaims = false; // behold korte claim-navne: sub, email, name, role
+        options.TokenValidationParameters = JwtTokenService.CreateValidationParameters(jwtOptions);
+    });
+
+builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
@@ -36,7 +74,8 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
-// Auth-pipeline (endnu ikke koblet til rigtig login — se TODO i AuthController).
+// Rækkefølgen betyder noget: først "hvem er du" (JWT), så "må du" (roller).
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
