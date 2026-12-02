@@ -1,0 +1,25 @@
+# Fælles konfiguration til alle microservices (svarer til miljøvariablerne i docker-compose.yml).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: carrental-config
+  namespace: carrental
+data:
+  ASPNETCORE_ENVIRONMENT: "Development"   # Development => Swagger er slået til. "Production" i en rigtig cloud.
+  ASPNETCORE_URLS: "http://+:8080"
+  Database__SeedTestData: "true"
+  RabbitMQ__Host: "rabbitmq"              # Kubernetes DNS: navnet på RabbitMQ's Service
+---
+# Hemmeligheder. Lokalt er det de samme dev-værdier som i .env.example.
+# I en rigtig cloud ligger de i fx Azure Key Vault og ALDRIG i git.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: carrental-secrets
+  namespace: carrental
+type: Opaque
+stringData:
+  POSTGRES_USER: "carrental"
+  POSTGRES_PASSWORD: "skift-mig"
+  RABBITMQ_USER: "carrental"
+  RABBITMQ_PASSWORD: "skift-mig"

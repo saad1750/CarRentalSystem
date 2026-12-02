@@ -1,0 +1,60 @@
+# ===================== booking-service =====================
+# Deployment: stateless, kan skaleres horisontalt (se 30-autoscaling.yaml).
+# Service: fast DNS-navn (booking-service) og load balancing mellem pods.
+apiVersion: v1
+kind: Service
+metadata:
+  name: booking-service
+  namespace: carrental
+spec:
+  selector: { app: booking-service }
+  ports: [{ port: 8080, targetPort: 8080 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: booking-service
+  namespace: carrental
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: booking-service } }
+  # Rolling update: nye pods startes før de gamle stoppes => ingen nedetid ved deploy.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  template:
+    metadata: { labels: { app: booking-service } }
+    spec:
+      containers:
+        - name: booking-service
+          image: ghcr.io/saad1750/carrentalsystem/booking-service:latest
+          imagePullPolicy: IfNotPresent   # bruger det lokalt byggede image (docker compose build)
+          ports: [{ containerPort: 8080 }]
+          envFrom: [{ configMapRef: { name: carrental-config } }]
+          env:
+            - name: RabbitMQ__Username
+              valueFrom: { secretKeyRef: { name: carrental-secrets, key: RABBITMQ_USER } }
+            - name: RabbitMQ__Password
+              valueFrom: { secretKeyRef: { name: carrental-secrets, key: RABBITMQ_PASSWORD } }
+            - name: POSTGRES_USER
+              valueFrom: { secretKeyRef: { name: carrental-secrets, key: POSTGRES_USER } }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: carrental-secrets, key: POSTGRES_PASSWORD } }
+            # $(VAR) udfyldes af Kubernetes med værdierne ovenfor.
+            - name: ConnectionStrings__Default
+              value: "Host=booking-db;Database=bookingdb;Username=$(POSTGRES_USER);Password=$(POSTGRES_PASSWORD)"
+            - { name: Services__CarService, value: "http://car-service:8080" }
+            - { name: Services__UserService, value: "http://user-service:8080" }
+          # readiness: få trafik først når appen lytter. liveness: genstart hvis den hænger.
+          readinessProbe:
+            tcpSocket: { port: 8080 }
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket: { port: 8080 }
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          # requests er nødvendige for at HPA kan regne CPU-forbrug i procent.
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 512Mi }
