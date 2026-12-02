@@ -81,12 +81,19 @@ og Grafana viser det som dashboards.
 winget install Helm.Helm        # én gang pr. computer (genstart PowerShell bagefter)
 helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
 helm repo update
-helm install monitoring prometheus-community/kube-prometheus-stack -n monitoring --create-namespace
+helm install monitoring prometheus-community/kube-prometheus-stack -n monitoring --create-namespace --set prometheus-node-exporter.hostRootFsMount.enabled=false
 kubectl get pods -n monitoring  # vent til alle er Running
 kubectl port-forward -n monitoring svc/monitoring-grafana 3000:80
 ```
 
-Åbn http://localhost:3000 (bruger `admin`, password `prom-operator`).
+`hostRootFsMount.enabled=false`: ellers crasher node-exporter på Docker Desktop.
+
+Hent Grafana-passwordet (PowerShell) og åbn http://localhost:3000 med bruger `admin`:
+
+```powershell
+$pw = kubectl get secret -n monitoring monitoring-grafana -o jsonpath="{.data.admin-password}"
+[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($pw))
+```
 Gode dashboards: *Kubernetes / Compute Resources / Namespace (Pods)* med namespace `default`.
 
 Logs fra en enkelt service: `kubectl logs deployment/payment-service -f`
