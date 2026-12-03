@@ -29,7 +29,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CarRental.ApiGateway", "Car
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CarRental.Web", "CarRental.Web\CarRental.Web.csproj", "{D21E3107-8B47-451D-9DC8-AF5C120FBD00}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CarRental.SystemTests", "CarRental.SystemTests\CarRental.SystemTests.csproj", "{DAD0B0B9-0237-4AC7-932C-B2846F2B150F}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CarRental.System.Tests", "CarRental.System.Tests\CarRental.System.Tests.csproj", "{DAD0B0B9-0237-4AC7-932C-B2846F2B150F}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

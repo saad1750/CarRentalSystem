@@ -120,7 +120,7 @@ jobs:
       - name: Run system tests
         env:
           SYSTEM_TESTS_REQUIRED: "true"   # fejl i stedet for at springe over, hvis systemet ikke kører
-        run: dotnet test CarRental.SystemTests/CarRental.SystemTests.csproj -c Release --logger "console;verbosity=normal"
+               run: dotnet test CarRental.System.Tests/CarRental.System.Tests.csproj -c Release --logger "console;verbosity=normal"
 
       - name: Service logs (ved fejl)
         if: failure()
