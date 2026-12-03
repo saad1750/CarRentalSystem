@@ -34,6 +34,9 @@ spec:
               value: "Host=car-db;Database=cardb;Username=$(POSTGRES_USER);Password=$(POSTGRES_PASSWORD)"
             - name: Jwt__Key
               valueFrom: { secretKeyRef: { name: carrental-secrets, key: JWT_KEY } }
+            # AI: Ollama-servicen i clusteret. Svarer den ikke inden for timeout, bruges fallback.
+            - { name: Ollama__BaseUrl, value: "http://ollama:11434" }
+            - { name: Ollama__Model, value: "llama3.2:1b" }
           # readiness: få trafik først når appen lytter. liveness: genstart hvis den hænger.
           readinessProbe:
             tcpSocket: { port: 8080 }

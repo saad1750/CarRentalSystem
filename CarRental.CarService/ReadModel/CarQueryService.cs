@@ -1,0 +1,77 @@
+using CarRental.CarService.Data;
+using CarRental.CarService.Models;
+using CarRental.Shared.Enums;
+using Microsoft.EntityFrameworkCore;
+
+namespace CarRental.CarService.ReadModel;
+
+public sealed record CarSearchCriteria(
+    string? Location = null,
+    CarType? Type = null,
+    decimal? MaxPricePerDay = null,
+    int? MinPassengers = null,
+    bool OnlyAvailable = true);
+
+// CQRS query-side: læser KUN fra read-modellen og ændrer aldrig noget.
+public interface ICarQueryService
+{
+    Task<List<CarListing>> SearchAsync(CarSearchCriteria criteria, CancellationToken ct = default);
+    Task<CarListing?> GetByIdAsync(int carId, CancellationToken ct = default);
+
+    // Admin: biler der er soft-deleted (tombstones). Ligger ikke i read-modellen,
+    // så her læses write-modellen med IgnoreQueryFilters.
+    Task<List<Car>> GetDeletedAsync(CancellationToken ct = default);
+}
+
+public class CarQueryService : ICarQueryService
+{
+    // Factory i stedet for én DbContext: GraphQL kan køre flere felter parallelt,
+    // og en DbContext må ikke bruges af to queries på samme tid.
+    private readonly IDbContextFactory<CarDbContext> _dbFactory;
+
+    public CarQueryService(IDbContextFactory<CarDbContext> dbFactory)
+    {
+        _dbFactory = dbFactory;
+    }
+
+    public async Task<List<CarListing>> SearchAsync(CarSearchCriteria criteria, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var query = db.CarListings.AsNoTracking();
+
+        if (criteria.OnlyAvailable)
+            query = query.Where(l => l.IsAvailable);
+
+        if (!string.IsNullOrWhiteSpace(criteria.Location))
+        {
+            var normalized = criteria.Location.Trim().ToLower();
+            query = query.Where(l => l.Location.ToLower() == normalized);
+        }
+
+        if (criteria.Type.HasValue)
+            query = query.Where(l => l.Type == criteria.Type.Value);
+
+        if (criteria.MaxPricePerDay.HasValue)
+            query = query.Where(l => l.PricePerDay <= criteria.MaxPricePerDay.Value);
+
+        if (criteria.MinPassengers.HasValue)
+            query = query.Where(l => l.PassengerCapacity >= criteria.MinPassengers.Value);
+
+        return await query.OrderBy(l => l.PricePerDay).ThenBy(l => l.CarId).ToListAsync(ct);
+    }
+
+    public async Task<CarListing?> GetByIdAsync(int carId, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        return await db.CarListings.AsNoTracking().FirstOrDefaultAsync(l => l.CarId == carId, ct);
+    }
+
+    public async Task<List<Car>> GetDeletedAsync(CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        return await db.Cars.IgnoreQueryFilters().AsNoTracking()
+            .Where(c => c.IsDeleted)
+            .OrderByDescending(c => c.DeletedAt)
+            .ToListAsync(ct);
+    }
+}

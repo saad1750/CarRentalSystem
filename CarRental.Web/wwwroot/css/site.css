@@ -100,3 +100,13 @@ a:hover { text-decoration: underline; }
 .receipt { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
 .receipt dt { color: var(--muted); }
 .receipt dd { margin: 0; }
+
+/* Biler og bookinger */
+.select { width: 100%; padding: 9px 12px; font: inherit; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+.table { width: 100%; border-collapse: collapse; }
+.table th, .table td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+.table th { color: var(--muted); font-weight: 500; font-size: 0.85rem; }
+.actions { white-space: nowrap; }
+.danger { color: var(--danger); }
+.rec { border-top: 1px solid var(--border); padding: 10px 0; }
+.alert-info { background: #eef2ff; color: var(--primary-dark); }

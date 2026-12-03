@@ -1,8 +1,12 @@
+using CarRental.CarService.Ai;
 using CarRental.CarService.Data;
+using CarRental.CarService.GraphQL;
+using CarRental.CarService.ReadModel;
 using CarRental.CarService.Services;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -36,12 +40,32 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 // PostgreSQL via EF Core. Connection string kommer fra "ConnectionStrings:Default".
-builder.Services.AddDbContext<CarDbContext>(options =>
+// Factory, fordi GraphQL-queries kan køre parallelt og hver skal have sin egen DbContext.
+builder.Services.AddDbContextFactory<CarDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("Default"),
         npgsql => npgsql.EnableRetryOnFailure()));
 
-// Scoped: én DbContext pr. request.
+// Scoped DbContext til command-siden (REST): én DbContext pr. request.
+builder.Services.AddScoped(sp => sp.GetRequiredService<IDbContextFactory<CarDbContext>>().CreateDbContext());
+
+// CQRS: command-side (skriv) og query-side (læs) er adskilte services.
 builder.Services.AddScoped<ICarService, CarService>();
+builder.Services.AddScoped<ICarQueryService, CarQueryService>();
+
+// AI: Ollama (lokal LLM i Docker/Kubernetes) via REST, med regelbaseret fallback.
+builder.Services.Configure<OllamaOptions>(builder.Configuration.GetSection(OllamaOptions.SectionName));
+builder.Services.AddHttpClient<ILlmClient, OllamaClient>((sp, http) =>
+{
+    var options = sp.GetRequiredService<IOptions<OllamaOptions>>().Value;
+    http.BaseAddress = new Uri(options.BaseUrl.TrimEnd('/') + "/");
+    http.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
+});
+builder.Services.AddScoped<ICarRecommendationService, CarRecommendationService>();
+
+// GraphQL (HotChocolate): læse-API'et til frontenden. Endpoint: /graphql
+builder.Services
+    .AddGraphQLServer()
+    .AddQueryType<CarQueries>();
 
 // ---------- Authentication: JWT ----------
 // User Service udsteder tokens; denne service validerer dem med samme Issuer/Audience/Key
@@ -77,6 +101,13 @@ var app = builder.Build();
 // Opret tabeller og indsæt testdata (se Data/DatabaseInitializer.cs).
 await app.InitializeDatabaseAsync<CarDbContext>(CarSeedData.SeedAsync);
 
+// Genopbyg read-modellen fra write-modellen, så den altid starter i sync.
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<CarDbContext>();
+    await CarListingProjector.RebuildAsync(db);
+}
+
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
@@ -87,4 +118,5 @@ app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+app.MapGraphQL(); // /graphql (åben: søgning og anbefalinger kræver ikke login)
 app.Run();
