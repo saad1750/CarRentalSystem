@@ -24,12 +24,14 @@ public class PaymentService : IPaymentService
     // Commutative: er bookingen allerede annulleret, afvises betalingen.
     public async Task<Payment> ProcessPaymentAsync(int bookingId, decimal amount, string? idempotencyKey = null)
     {
-        // 1. Har vi set denne request før?
-        if (!string.IsNullOrWhiteSpace(idempotencyKey))
+        idempotencyKey = string.IsNullOrWhiteSpace(idempotencyKey) ? null : idempotencyKey.Trim();
+
+        // 1. Har vi set denne request før? Samme nøgle skal også være samme booking og beløb.
+        if (idempotencyKey is not null)
         {
             var sameRequest = await FindByIdempotencyKeyAsync(idempotencyKey);
             if (sameRequest is not null)
-                return sameRequest;
+                return EnsureSameRequest(sameRequest, bookingId, amount, idempotencyKey);
         }
 
         // 2. Er bookingen allerede betalt (evt. med en anden nøgle)?
@@ -185,6 +187,15 @@ public class PaymentService : IPaymentService
 
         // 2. Er der en betaling, refunderes den. Er der ikke, afviser ProcessPaymentAsync den senere.
         await RefundAsync(bookingId, refundAmount);
+    }
+
+    // Samme nøgle brugt til en anden booking eller et andet beløb er en klientfejl, ikke en gentagelse.
+    private static Payment EnsureSameRequest(Payment stored, int bookingId, decimal amount, string idempotencyKey)
+    {
+        if (stored.BookingId != bookingId || stored.Amount != amount)
+            throw new IdempotencyKeyConflictException(idempotencyKey);
+
+        return stored;
     }
 
     private Task<bool> IsCancelledAsync(int bookingId) =>

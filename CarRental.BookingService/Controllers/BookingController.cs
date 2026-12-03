@@ -18,11 +18,24 @@ public class BookingController : ControllerBase
     public record CreateBookingRequest(int CustomerId, int CarId, DateTime StartDate, DateTime EndDate);
 
     // Krav: booking af bil for en valgt periode.
+    // Idempotency-Key (valgfri header, fx et GUID pr. klik på "Book"): sendes samme
+    // request igen med samme nøgle, returneres den samme booking i stedet for en ny.
     [HttpPost]
-    public async Task<IActionResult> CreateBooking(CreateBookingRequest request)
+    public async Task<IActionResult> CreateBooking(
+        CreateBookingRequest request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey)
     {
+        if (idempotencyKey is not null && (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Length > 100))
+            return BadRequest("Idempotency-Key must be between 1 and 100 characters.");
+
         var result = await _bookingService.CreateBookingAsync(
-            request.CustomerId, request.CarId, request.StartDate, request.EndDate);
+            request.CustomerId, request.CarId, request.StartDate, request.EndDate, idempotencyKey);
+
+        if (result.IsConflict)
+            return Conflict(result.Error);
+
+        if (result.IsReplay)
+            Response.Headers["Idempotent-Replayed"] = "true";
 
         return result.Success ? Ok(result.Booking) : BadRequest(result.Error);
     }

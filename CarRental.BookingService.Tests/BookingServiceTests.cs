@@ -1,4 +1,5 @@
 using CarRental.BookingService.Data;
+using CarRental.BookingService.Models;
 using CarRental.BookingService.Services;
 using CarRental.Shared.DTOs;
 using CarRental.Shared.Enums;
@@ -32,8 +33,11 @@ public class BookingServiceTests
         _cars = new FakeCarServiceClient();
         _users = new FakeUserServiceClient();
         _events = new FakeEventPublisher();
+        _options = options;
         _sut = new BookingSvc(new BookingDbContext(options), _cars, _users, _events);
     }
+
+    private DbContextOptions<BookingDbContext> _options = null!;
 
     // ---------- Oprettelse ----------
 
@@ -47,6 +51,107 @@ public class BookingServiceTests
         Assert.That(result.Booking.Status, Is.EqualTo(BookingStatus.Pending));
         Assert.That(result.Booking.TotalPrice, Is.EqualTo(1200m)); // 3 dage x 400
         Assert.That(_cars.Reserved, Does.Contain(CarId));
+    }
+
+    // ---------- Snapshot ----------
+
+    [Test]
+    public async Task CreateBooking_StoresSnapshotOfPriceAndCar()
+    {
+        var result = await _sut.CreateBookingAsync(CustomerId, CarId, DateTime.UtcNow.AddDays(10), DateTime.UtcNow.AddDays(13));
+
+        var booking = result.Booking!;
+        Assert.That(booking.PricePerDay, Is.EqualTo(400m));
+        Assert.That(booking.TotalPrice, Is.EqualTo(1200m));
+        Assert.That(booking.CarMake, Is.EqualTo("Toyota"));
+        Assert.That(booking.CarModel, Is.EqualTo("Corolla"));
+        Assert.That(booking.CarType, Is.EqualTo(CarType.Compact));
+        Assert.That(booking.PickupLocation, Is.EqualTo("København"));
+    }
+
+    [Test]
+    public async Task Snapshot_IsNotChangedWhenCarChangesLater()
+    {
+        var created = await _sut.CreateBookingAsync(CustomerId, CarId, DateTime.UtcNow.AddDays(10), DateTime.UtcNow.AddDays(13));
+
+        // Bilen får ny pris og nyt navn i Car Service efter bookingen er lavet.
+        _cars.PricePerDay = 999m;
+        _cars.Model = "Corolla Touring";
+
+        var stored = (await _sut.GetBookingHistoryAsync(CustomerId)).Single(b => b.Id == created.Booking!.Id);
+        Assert.That(stored.PricePerDay, Is.EqualTo(400m));
+        Assert.That(stored.TotalPrice, Is.EqualTo(1200m));
+        Assert.That(stored.CarModel, Is.EqualTo("Corolla"));
+    }
+
+    [Test]
+    public async Task Cancel_FeeIsBasedOnSnapshotPrice()
+    {
+        var booking = (await _sut.CreateBookingAsync(CustomerId, CarId, DateTime.UtcNow.AddHours(24), DateTime.UtcNow.AddHours(24 + 96))).Booking!;
+        _cars.PricePerDay = 999m;
+
+        var result = await _sut.CancelBookingAsync(booking.Id);
+
+        Assert.That(result.Booking!.CancellationFee, Is.EqualTo(400m)); // 25% af 4 x 400, ikke den nye pris
+    }
+
+    // ---------- Idempotency-Key ----------
+
+    [Test]
+    public async Task CreateBooking_SameKeyTwice_ReturnsSameBookingAndReservesOnce()
+    {
+        var start = DateTime.UtcNow.AddDays(10);
+        var end = start.AddDays(3);
+
+        var first = await _sut.CreateBookingAsync(CustomerId, CarId, start, end, idempotencyKey: "key-1");
+        var second = await _sut.CreateBookingAsync(CustomerId, CarId, start, end, idempotencyKey: "key-1");
+
+        Assert.That(first.Success, Is.True);
+        Assert.That(second.Success, Is.True);
+        Assert.That(second.IsReplay, Is.True);
+        Assert.That(second.Booking!.Id, Is.EqualTo(first.Booking!.Id));
+        Assert.That(_cars.Reserved, Has.Count.EqualTo(1));
+        Assert.That(await _sut.GetBookingHistoryAsync(CustomerId), Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task CreateBooking_SameKeyDifferentRequest_IsConflict()
+    {
+        var start = DateTime.UtcNow.AddDays(10);
+
+        await _sut.CreateBookingAsync(CustomerId, CarId, start, start.AddDays(3), idempotencyKey: "key-1");
+        var other = await _sut.CreateBookingAsync(CustomerId, carId: 2, start, start.AddDays(3), idempotencyKey: "key-1");
+
+        Assert.That(other.Success, Is.False);
+        Assert.That(other.IsConflict, Is.True);
+        Assert.That(_cars.Reserved, Does.Not.Contain(2));
+    }
+
+    [Test]
+    public async Task CreateBooking_RejectedRequest_KeyCanBeRetried()
+    {
+        var start = DateTime.UtcNow.AddDays(10);
+        _users.IsEligible = false;
+
+        var rejected = await _sut.CreateBookingAsync(CustomerId, CarId, start, start.AddDays(3), idempotencyKey: "key-1");
+        _users.IsEligible = true;
+        var retried = await _sut.CreateBookingAsync(CustomerId, CarId, start, start.AddDays(3), idempotencyKey: "key-1");
+
+        Assert.That(rejected.Success, Is.False);
+        Assert.That(retried.Success, Is.True);
+        Assert.That(retried.IsReplay, Is.False);
+    }
+
+    [Test]
+    public async Task CreateBooking_DifferentKeys_CreateSeparateBookings()
+    {
+        var start = DateTime.UtcNow.AddDays(10);
+
+        var first = await _sut.CreateBookingAsync(CustomerId, carId: 1, start, start.AddDays(3), idempotencyKey: "key-1");
+        var second = await _sut.CreateBookingAsync(CustomerId, carId: 2, start, start.AddDays(3), idempotencyKey: "key-2");
+
+        Assert.That(second.Booking!.Id, Is.Not.EqualTo(first.Booking!.Id));
+        Assert.That(_cars.Reserved, Is.EqualTo(new[] { 1, 2 }));
     }
 
     [Test]
@@ -165,6 +270,240 @@ public class BookingServiceTests
 
         Assert.That(_events.Published, Has.Count.EqualTo(1));
     }
+
+    // ---------- Saga: reservér bil -> betaling -> bekræft, med kompensation ----------
+
+    [Test]
+    public async Task Saga_NewBooking_WaitsForPaymentWithDeadline()
+    {
+        var booking = (await _sut.CreateBookingAsync(CustomerId, CarId, DateTime.UtcNow.AddDays(10), DateTime.UtcNow.AddDays(12))).Booking!;
+
+        Assert.That(booking.Status, Is.EqualTo(BookingStatus.Pending));
+        Assert.That(booking.PaymentDeadline, Is.EqualTo(booking.CreatedAt.AddMinutes(15)));
+        Assert.That(_cars.Reserved, Does.Contain(CarId));
+    }
+
+    [Test]
+    public async Task Saga_PaymentSucceeded_BookingIsConfirmedAndCarStaysReserved()
+    {
+        var booking = (await _sut.CreateBookingAsync(CustomerId, CarId, DateTime.UtcNow.AddDays(10), DateTime.UtcNow.AddDays(12))).Booking!;
+
+        await _sut.ConfirmBookingAsync(booking.Id);
+        var expired = await _sut.ExpireOverdueBookingsAsync(DateTime.UtcNow.AddHours(1));
+
+        Assert.That(booking.Status, Is.EqualTo(BookingStatus.Confirmed));
+        Assert.That(expired, Is.EqualTo(0));
+        Assert.That(_cars.Released, Is.Empty);
+    }
+
+    [Test]
+    public async Task Saga_PaymentFailed_StoresReasonAndReleasesCar()
+    {
+        var booking = (await _sut.CreateBookingAsync(CustomerId, CarId, DateTime.UtcNow.AddDays(10), DateTime.UtcNow.AddDays(12))).Booking!;
+
+        await _sut.HandlePaymentFailedAsync(booking.Id, "Card declined");
+
+        Assert.That(booking.Status, Is.EqualTo(BookingStatus.Failed));
+        Assert.That(booking.FailureReason, Is.EqualTo("Payment failed: Card declined"));
+        Assert.That(booking.CarReleasePending, Is.False);
+        Assert.That(_cars.Released, Is.EqualTo(new[] { CarId }));
+    }
+
+    [Test]
+    public async Task Saga_PaymentFailedTwice_ReleasesCarOnlyOnce()
+    {
+        var booking = (await _sut.CreateBookingAsync(CustomerId, CarId, DateTime.UtcNow.AddDays(10), DateTime.UtcNow.AddDays(12))).Booking!;
+
+        await _sut.HandlePaymentFailedAsync(booking.Id);
+        await _sut.HandlePaymentFailedAsync(booking.Id);
+
+        Assert.That(_cars.Released, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task Saga_NoPaymentBeforeDeadline_BookingExpiresAndCarIsReleased()
+    {
+        var booking = (await _sut.CreateBookingAsync(CustomerId, CarId, DateTime.UtcNow.AddDays(10), DateTime.UtcNow.AddDays(12))).Booking!;
+
+        var expired = await _sut.ExpireOverdueBookingsAsync(booking.PaymentDeadline.AddSeconds(1));
+
+        Assert.That(expired, Is.EqualTo(1));
+        Assert.That(booking.Status, Is.EqualTo(BookingStatus.Failed));
+        Assert.That(booking.FailureReason, Is.EqualTo("Payment was not received in time."));
+        Assert.That(_cars.Released, Does.Contain(CarId));
+    }
+
+    [Test]
+    public async Task Saga_BeforeDeadline_BookingKeepsWaiting()
+    {
+        var booking = (await _sut.CreateBookingAsync(CustomerId, CarId, DateTime.UtcNow.AddDays(10), DateTime.UtcNow.AddDays(12))).Booking!;
+
+        var expired = await _sut.ExpireOverdueBookingsAsync(booking.PaymentDeadline.AddSeconds(-1));
+
+        Assert.That(expired, Is.EqualTo(0));
+        Assert.That(booking.Status, Is.EqualTo(BookingStatus.Pending));
+        Assert.That(_cars.Released, Is.Empty);
+    }
+
+    [Test]
+    public async Task Saga_CarServiceDownDuringCompensation_ReleaseIsRetriedLater()
+    {
+        var booking = (await _sut.CreateBookingAsync(CustomerId, CarId, DateTime.UtcNow.AddDays(10), DateTime.UtcNow.AddDays(12))).Booking!;
+        _cars.ReleaseSucceeds = false;
+
+        await _sut.HandlePaymentFailedAsync(booking.Id);
+
+        Assert.That(booking.Status, Is.EqualTo(BookingStatus.Failed));
+        Assert.That(booking.CarReleasePending, Is.True);
+
+        // Car Service er oppe igen, og workeren prøver igen.
+        _cars.ReleaseSucceeds = true;
+        var released = await _sut.RetryCarReleasesAsync();
+
+        Assert.That(released, Is.EqualTo(1));
+        Assert.That(booking.CarReleasePending, Is.False);
+        Assert.That(_cars.Released, Does.Contain(CarId));
+    }
+
+    [Test]
+    public void Saga_BookingCannotBeSaved_ReservedCarIsReleased()
+    {
+        var sut = new BookingSvc(new FailingBookingDbContext(_options), _cars, _users, _events);
+
+        Assert.ThrowsAsync<DbUpdateException>(() =>
+            sut.CreateBookingAsync(CustomerId, CarId, DateTime.UtcNow.AddDays(10), DateTime.UtcNow.AddDays(12)));
+
+        Assert.That(_cars.Reserved, Does.Contain(CarId));
+        Assert.That(_cars.Released, Does.Contain(CarId));
+    }
+
+    // ---------- Commutative handlers: rækkefølgen af betalings-events er ligegyldig ----------
+
+    private async Task<Booking> NewBookingAsync(int carId = CarId) =>
+        (await _sut.CreateBookingAsync(CustomerId, carId, DateTime.UtcNow.AddDays(10), DateTime.UtcNow.AddDays(12))).Booking!;
+
+    [Test]
+    public async Task Payment_SucceededThenFailed_EndsConfirmed()
+    {
+        var booking = await NewBookingAsync();
+
+        await _sut.ConfirmBookingAsync(booking.Id, paymentId: 2);
+        await _sut.HandlePaymentFailedAsync(booking.Id, "Card declined", paymentId: 1);
+
+        Assert.That(booking.Status, Is.EqualTo(BookingStatus.Confirmed));
+        Assert.That(_cars.Released, Is.Empty);
+    }
+
+    [Test]
+    public async Task Payment_FailedThenSucceeded_EndsConfirmed()
+    {
+        var booking = await NewBookingAsync();
+
+        await _sut.HandlePaymentFailedAsync(booking.Id, "Card declined", paymentId: 1);
+        await _sut.ConfirmBookingAsync(booking.Id, paymentId: 2);
+
+        Assert.That(booking.Status, Is.EqualTo(BookingStatus.Confirmed));
+        Assert.That(booking.FailureReason, Is.Null);
+        Assert.That(booking.RefundRequired, Is.False);
+        Assert.That(_events.Published, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task Payment_BothOrders_GiveSameResult()
+    {
+        var first = await NewBookingAsync(carId: 1);
+        await _sut.ConfirmBookingAsync(first.Id, paymentId: 11);
+        await _sut.HandlePaymentFailedAsync(first.Id, "Card declined", paymentId: 10);
+
+        var second = await NewBookingAsync(carId: 2);
+        await _sut.HandlePaymentFailedAsync(second.Id, "Card declined", paymentId: 20);
+        await _sut.ConfirmBookingAsync(second.Id, paymentId: 21);
+
+        Assert.That(second.Status, Is.EqualTo(first.Status));
+        Assert.That(second.PaidAt, Is.Not.Null);
+        Assert.That(second.RefundRequired, Is.EqualTo(first.RefundRequired));
+        Assert.That(_events.Published, Has.Count.EqualTo(2)); // én bekræftelse pr. booking
+    }
+
+    [Test]
+    public async Task Payment_ArrivesWhileCarReleaseIsPending_KeepsCarWithoutNewReservation()
+    {
+        var booking = await NewBookingAsync();
+        _cars.ReleaseSucceeds = false;
+
+        await _sut.HandlePaymentFailedAsync(booking.Id, "Card declined", paymentId: 1);
+        await _sut.ConfirmBookingAsync(booking.Id, paymentId: 2);
+
+        Assert.That(booking.Status, Is.EqualTo(BookingStatus.Confirmed));
+        Assert.That(booking.CarReleasePending, Is.False);
+        Assert.That(_cars.Reserved, Has.Count.EqualTo(1));
+        Assert.That(await _sut.RetryCarReleasesAsync(), Is.EqualTo(0));
+    }
+
+    [Test]
+    public async Task Payment_AfterTimeout_CarStillFree_BookingIsConfirmed()
+    {
+        var booking = await NewBookingAsync();
+        await _sut.ExpireOverdueBookingsAsync(booking.PaymentDeadline.AddSeconds(1));
+
+        var result = await _sut.ConfirmBookingAsync(booking.Id, paymentId: 1);
+
+        Assert.That(result.Success, Is.True);
+        Assert.That(booking.Status, Is.EqualTo(BookingStatus.Confirmed));
+        Assert.That(_cars.Reserved, Has.Count.EqualTo(2)); // reserveret, frigivet, reserveret igen
+    }
+
+    [Test]
+    public async Task Payment_AfterTimeout_CarTakenByOthers_RefundRequired()
+    {
+        var booking = await NewBookingAsync();
+        await _sut.ExpireOverdueBookingsAsync(booking.PaymentDeadline.AddSeconds(1));
+        _cars.ReserveSucceeds = false; // en anden kunde har nået at booke bilen
+
+        var result = await _sut.ConfirmBookingAsync(booking.Id, paymentId: 1);
+
+        Assert.That(result.Success, Is.False);
+        Assert.That(booking.Status, Is.EqualTo(BookingStatus.Failed));
+        Assert.That(booking.RefundRequired, Is.True);
+        Assert.That(booking.PaidAt, Is.Not.Null);
+    }
+
+    [Test]
+    public async Task Payment_AfterCustomerCancelled_RefundRequired()
+    {
+        var booking = await NewBookingAsync();
+        await _sut.CancelBookingAsync(booking.Id);
+
+        await _sut.ConfirmBookingAsync(booking.Id, paymentId: 1);
+
+        Assert.That(booking.Status, Is.EqualTo(BookingStatus.CancelledFree));
+        Assert.That(booking.RefundRequired, Is.True);
+        Assert.That(_events.Published, Is.Empty);
+    }
+
+    [Test]
+    public async Task Payment_SameEventTwice_IsProcessedOnce()
+    {
+        var booking = await NewBookingAsync();
+
+        await _sut.HandlePaymentFailedAsync(booking.Id, "Card declined", paymentId: 1);
+        await _sut.ConfirmBookingAsync(booking.Id, paymentId: 2);
+        await _sut.HandlePaymentFailedAsync(booking.Id, "Card declined", paymentId: 1); // dublet
+        await _sut.ConfirmBookingAsync(booking.Id, paymentId: 2);                        // dublet
+
+        Assert.That(booking.Status, Is.EqualTo(BookingStatus.Confirmed));
+        Assert.That(_cars.Released, Has.Count.EqualTo(1));
+        Assert.That(_events.Published, Has.Count.EqualTo(1));
+    }
+}
+
+// Database, der fejler ved gem. Bruges til at teste sagaens kompensation.
+public class FailingBookingDbContext : BookingDbContext
+{
+    public FailingBookingDbContext(DbContextOptions<BookingDbContext> options) : base(options) { }
+
+    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) =>
+        throw new DbUpdateException("Simulated database failure");
 }
 
 // ---------- Fakes: falske udgaver af Car Service, User Service og RabbitMQ ----------
@@ -173,13 +512,21 @@ public class BookingServiceTests
 public class FakeCarServiceClient : ICarServiceClient
 {
     public bool ReserveSucceeds { get; set; } = true;
+    public decimal PricePerDay { get; set; } = 400m;
+    public string Model { get; set; } = "Corolla";
     public List<int> Reserved { get; } = new();
     public List<int> Released { get; } = new();
 
     public Task<CarAvailabilityResponseDto?> CheckAvailabilityAsync(int carId, DateTime start, DateTime end) =>
         Task.FromResult<CarAvailabilityResponseDto?>(new CarAvailabilityResponseDto
         {
-            CarId = carId, IsAvailable = true, PricePerDay = 400m
+            CarId = carId, IsAvailable = true, PricePerDay = PricePerDay
+        });
+
+    public Task<CarDetailsDto?> GetCarDetailsAsync(int carId) =>
+        Task.FromResult<CarDetailsDto?>(new CarDetailsDto
+        {
+            Id = carId, Make = "Toyota", Model = Model, Type = CarType.Compact, Location = "København"
         });
 
     public Task<bool> TryReserveAsync(int carId)
@@ -188,10 +535,13 @@ public class FakeCarServiceClient : ICarServiceClient
         return Task.FromResult(ReserveSucceeds);
     }
 
-    public Task ReleaseAsync(int carId)
+    // Sæt til false for at simulere, at Car Service er nede.
+    public bool ReleaseSucceeds { get; set; } = true;
+
+    public Task<bool> ReleaseAsync(int carId)
     {
-        Released.Add(carId);
-        return Task.CompletedTask;
+        if (ReleaseSucceeds) Released.Add(carId);
+        return Task.FromResult(ReleaseSucceeds);
     }
 }
 

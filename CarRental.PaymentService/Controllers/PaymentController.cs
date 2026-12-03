@@ -33,8 +33,19 @@ public class PaymentController : ControllerBase
         if (request.Amount <= 0)
             return BadRequest("Amount must be greater than 0.");
 
-        var payment = await _paymentService.ProcessPaymentAsync(request.BookingId, request.Amount, idempotencyKey);
-        return Ok(payment);
+        if (idempotencyKey is { Length: > 100 })
+            return BadRequest("Idempotency-Key must be at most 100 characters.");
+
+        try
+        {
+            var payment = await _paymentService.ProcessPaymentAsync(request.BookingId, request.Amount, idempotencyKey);
+            return Ok(payment);
+        }
+        catch (IdempotencyKeyConflictException ex)
+        {
+            // Samme nøgle med en anden booking eller et andet beløb.
+            return UnprocessableEntity(ex.Message);
+        }
     }
 
     [HttpGet("booking/{bookingId:int}")]

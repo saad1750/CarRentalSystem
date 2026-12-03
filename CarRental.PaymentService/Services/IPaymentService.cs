@@ -17,3 +17,13 @@ public interface IPaymentService
     // Kaldes når booking.cancelled modtages. Uafhængig af rækkefølge og idempotent.
     Task HandleBookingCancelledAsync(int bookingId, decimal refundAmount);
 }
+
+// Samme Idempotency-Key er sendt med en anden booking eller et andet beløb.
+// Det er en fejl hos klienten, så den afvises (422) og behandles ikke som en gentagelse.
+public class IdempotencyKeyConflictException : Exception
+{
+    public IdempotencyKeyConflictException(string idempotencyKey)
+        : base($"Idempotency-Key '{idempotencyKey}' has already been used for a different payment.")
+    {
+    }
+}

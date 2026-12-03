@@ -78,36 +78,6 @@ public class PaymentServiceTests
         Assert.That(_events.Succeeded, Has.Count.EqualTo(1));
     }
 
-    [Test]
-    public async Task ProcessPayment_SameIdempotencyKeyTwice_ReturnsSamePayment()
-    {
-        // Dobbeltklik eller retry efter timeout: samme request sendes igen.
-        var first = await _sut.ProcessPaymentAsync(bookingId: 1, amount: 500m, idempotencyKey: "key-1");
-        var second = await _sut.ProcessPaymentAsync(bookingId: 1, amount: 500m, idempotencyKey: "key-1");
-
-        Assert.That(second.Id, Is.EqualTo(first.Id));
-        Assert.That(_events.Succeeded, Has.Count.EqualTo(1), "kun ét event, ingen dobbelt sideeffekt");
-    }
-
-    [Test]
-    public async Task ProcessPayment_SameKey_ReturnsOriginal_EvenIfBodyDiffers()
-    {
-        // Nøglen identificerer requesten. Et retry med samme nøgle får det oprindelige svar.
-        var first = await _sut.ProcessPaymentAsync(bookingId: 1, amount: 500m, idempotencyKey: "key-1");
-        var retry = await _sut.ProcessPaymentAsync(bookingId: 1, amount: 999m, idempotencyKey: "key-1");
-
-        Assert.That(retry.Id, Is.EqualTo(first.Id));
-        Assert.That(retry.Amount, Is.EqualTo(500m));
-    }
-
-    [Test]
-    public async Task ProcessPayment_StoresIdempotencyKey()
-    {
-        var payment = await _sut.ProcessPaymentAsync(bookingId: 1, amount: 500m, idempotencyKey: "key-abc");
-
-        Assert.That(payment.IdempotencyKey, Is.EqualTo("key-abc"));
-    }
-
     // ---------- Opslag ----------
 
     [Test]
@@ -124,6 +94,58 @@ public class PaymentServiceTests
     public async Task GetByBookingId_Unknown_ReturnsNull()
     {
         Assert.That(await _sut.GetByBookingIdAsync(999), Is.Null);
+    }
+
+    // ---------- Idempotency-Key ----------
+
+    [Test]
+    public async Task ProcessPayment_SameIdempotencyKeyTwice_ReturnsSamePaymentAndOneEvent()
+    {
+        // Krav: gentagne requests (dobbeltklik, retry) må ikke give dobbelt effekt.
+        var first = await _sut.ProcessPaymentAsync(bookingId: 1, amount: 500m, idempotencyKey: "key-1");
+        var second = await _sut.ProcessPaymentAsync(bookingId: 1, amount: 500m, idempotencyKey: "key-1");
+
+        Assert.That(second.Id, Is.EqualTo(first.Id));
+        Assert.That(_events.Succeeded, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task ProcessPayment_SameKeyDifferentAmount_IsRejected()
+    {
+        await _sut.ProcessPaymentAsync(bookingId: 1, amount: 500m, idempotencyKey: "key-1");
+
+        Assert.ThrowsAsync<IdempotencyKeyConflictException>(() =>
+            _sut.ProcessPaymentAsync(bookingId: 1, amount: 999m, idempotencyKey: "key-1"));
+        Assert.That(_events.Succeeded, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task ProcessPayment_SameKeyDifferentBooking_IsRejected()
+    {
+        await _sut.ProcessPaymentAsync(bookingId: 1, amount: 500m, idempotencyKey: "key-1");
+
+        Assert.ThrowsAsync<IdempotencyKeyConflictException>(() =>
+            _sut.ProcessPaymentAsync(bookingId: 2, amount: 500m, idempotencyKey: "key-1"));
+        Assert.That(await _sut.GetByBookingIdAsync(2), Is.Null);
+    }
+
+    [Test]
+    public async Task ProcessPayment_NewKeyForPaidBooking_ChargesOnlyOnce()
+    {
+        // Ny nøgle betyder ikke ny betaling: bookingen er allerede betalt.
+        var first = await _sut.ProcessPaymentAsync(bookingId: 1, amount: 500m, idempotencyKey: "key-1");
+        var second = await _sut.ProcessPaymentAsync(bookingId: 1, amount: 500m, idempotencyKey: "key-2");
+
+        Assert.That(second.Id, Is.EqualTo(first.Id));
+        Assert.That(_events.Succeeded, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task ProcessPayment_StoresTheIdempotencyKey()
+    {
+        var payment = await _sut.ProcessPaymentAsync(bookingId: 1, amount: 500m, idempotencyKey: "  key-1  ");
+
+        Assert.That(payment.IdempotencyKey, Is.EqualTo("key-1"));
     }
 }
 

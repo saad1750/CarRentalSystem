@@ -6,7 +6,7 @@ namespace CarRental.BookingService.Data;
 
 // Testdata: 10 bookinger i kronologisk rækkefølge (id 1-10) med alle statusser.
 // CustomerId/CarId matcher testdata i User Service (kunde 1-10) og Car Service (bil 1-10).
-// Pris = antal dage x pris pr. dag. Se DOCKER.md.
+// Pris = antal dage x pris pr. dag. Bilinfo og pris er gemt som snapshot. Se DOCKER.md.
 public static class BookingSeedData
 {
     public static async Task SeedAsync(BookingDbContext db)
@@ -40,12 +40,53 @@ public static class BookingSeedData
         await db.ResetIdSequenceAsync("bookings");
     }
 
-    private static Booking Booking(int id, int customer, int car, DateTime start, DateTime end, decimal pricePerDay,
-        BookingStatus status, DateTime created, DateTime? cancelledAt = null, decimal? fee = null) => new()
+    // Snapshot af bilerne, som de så ud i Car Service da bookingerne blev lavet
+    // (samme biler som i Car Service' testdata, alle udlejet fra København).
+    private static readonly Dictionary<int, (string Make, string Model, CarType Type)> Cars = new()
     {
-        Id = id, CustomerId = customer, CarId = car, StartDate = start, EndDate = end, PricePerDay = pricePerDay,
-        Status = status, CreatedAt = created, CancelledAt = cancelledAt, CancellationFee = fee
+        [1] = ("Peugeot", "208", CarType.Economy),
+        [2] = ("Fiat", "500", CarType.Economy),
+        [3] = ("Toyota", "Corolla", CarType.Compact),
+        [4] = ("Hyundai", "i30", CarType.Compact),
+        [5] = ("Audi", "Q5", CarType.SUV),
+        [6] = ("Toyota", "RAV4 Hybrid", CarType.SUV),
+        [7] = ("BMW", "5 Series", CarType.Luxury),
+        [8] = ("Polestar", "2", CarType.Luxury),
+        [9] = ("Mercedes-Benz", "Vito Tourer", CarType.Van),
+        [10] = ("Volkswagen", "Caravelle", CarType.Van)
     };
+
+    private const string PickupLocation = "København";
+
+    // Samme årsager som de fejlede betalinger i Payment Service' testdata.
+    private static readonly Dictionary<int, string> FailureReasons = new()
+    {
+        [9] = "Payment failed: Card declined",
+        [10] = "Payment failed: Insufficient funds"
+    };
+
+    private static Booking Booking(int id, int customer, int car, DateTime start, DateTime end, decimal pricePerDay,
+        BookingStatus status, DateTime created, DateTime? cancelledAt = null, decimal? fee = null)
+    {
+        var booking = new Booking
+        {
+            Id = id, CustomerId = customer, CarId = car, StartDate = start, EndDate = end, PricePerDay = pricePerDay,
+            Status = status, CreatedAt = created, CancelledAt = cancelledAt, CancellationFee = fee,
+            CarMake = Cars[car].Make, CarModel = Cars[car].Model, CarType = Cars[car].Type, PickupLocation = PickupLocation,
+            PaymentDeadline = created.AddMinutes(15),
+            FailureReason = FailureReasons.GetValueOrDefault(id)
+        };
+
+        // Bookinger 1-8 er betalt. Betalingen har samme id i Payment Service' testdata.
+        if (status != BookingStatus.Failed)
+        {
+            booking.PaymentId = id;
+            booking.PaidAt = created.AddMinutes(1);
+        }
+
+        booking.TotalPrice = booking.CalculateTotalPrice();
+        return booking;
+    }
 
     private static DateTime Utc(int y, int m, int d, int h, int min) => new(y, m, d, h, min, 0, DateTimeKind.Utc);
 }
