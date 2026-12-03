@@ -1,4 +1,4 @@
-# Disk til Ollama, så modellen (~2 GB) kun hentes én gang.
+# Disk til Ollama, så modellen (~1,3 GB) kun hentes én gang.
 apiVersion: v1
 kind: PersistentVolume
 metadata:

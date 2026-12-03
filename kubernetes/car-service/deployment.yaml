@@ -36,7 +36,7 @@ spec:
               valueFrom: { secretKeyRef: { name: carrental-secrets, key: JWT_KEY } }
             # AI: Ollama-servicen i clusteret. Svarer den ikke inden for timeout, bruges fallback.
             - { name: Ollama__BaseUrl, value: "http://ollama:11434" }
-            - { name: Ollama__Model, value: "llama3.2:3b" }
+            - { name: Ollama__Model, value: "llama3.2:1b" }
             - { name: Ollama__TimeoutSeconds, value: "60" }
           # readiness: få trafik først når appen lytter. liveness: genstart hvis den hænger.
           readinessProbe:

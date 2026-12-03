@@ -16,7 +16,7 @@ public class OllamaOptions
     public const string SectionName = "Ollama";
 
     public string BaseUrl { get; set; } = "http://localhost:11434";
-    public string Model { get; set; } = "llama3.2:3b";
+    public string Model { get; set; } = "llama3.2:1b";
 
     // Små lokale modeller kan være langsomme på CPU. Overskrides grænsen, bruges fallback.
     public int TimeoutSeconds { get; set; } = 60;

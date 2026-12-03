@@ -60,7 +60,7 @@ services:
       RabbitMQ__Password: ${RABBITMQ_PASSWORD}
       # AI-anbefalinger: lokal LLM i Ollama-containeren nedenfor (uden Ollama bruges fallback)
       Ollama__BaseUrl: http://ollama:11434
-      Ollama__Model: ${OLLAMA_MODEL:-llama3.2:3b}
+      Ollama__Model: ${OLLAMA_MODEL:-llama3.2:1b}
     ports: ["${CAR_SERVICE_PORT}:8080"]
     depends_on:
       car-db: { condition: service_healthy }
@@ -173,7 +173,7 @@ services:
     networks: [carrental-net]
     environment:
       OLLAMA_HOST: http://ollama:11434
-    entrypoint: ["ollama", "pull", "${OLLAMA_MODEL:-llama3.2:3b}"]
+    entrypoint: ["ollama", "pull", "${OLLAMA_MODEL:-llama3.2:1b}"]
     restart: on-failure
     depends_on:
       ollama: { condition: service_started }
