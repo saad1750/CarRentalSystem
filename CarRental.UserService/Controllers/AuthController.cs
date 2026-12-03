@@ -9,7 +9,8 @@ namespace CarRental.UserService.Controllers;
 
 // Krav: registrering og login (kunde/admin/medarbejder-roller) + Google-login.
 [ApiController]
-[Route("api/[controller]")]
+[Route("api/v1/auth")]
+[Route("api/auth")] // forældet (deprecated) – brug /api/v1/auth
 public class AuthController : ControllerBase
 {
     private readonly IUserService _userService;

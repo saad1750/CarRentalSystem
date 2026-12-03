@@ -58,6 +58,9 @@ services:
       RabbitMQ__Host: rabbitmq
       RabbitMQ__Username: ${RABBITMQ_USER}
       RabbitMQ__Password: ${RABBITMQ_PASSWORD}
+      # AI-anbefalinger: lokal LLM i Ollama-containeren nedenfor (uden Ollama bruges fallback)
+      Ollama__BaseUrl: http://ollama:11434
+      Ollama__Model: ${OLLAMA_MODEL:-llama3.2:1b}
     ports: ["${CAR_SERVICE_PORT}:8080"]
     depends_on:
       car-db: { condition: service_healthy }
@@ -154,6 +157,27 @@ services:
     depends_on:
       api-gateway: { condition: service_started }
 
+  # ===================== AI (lokal LLM) =====================
+
+  # Ollama kører sprogmodellen lokalt, så vi ikke er afhængige af en betalt ekstern API.
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    networks: [carrental-net]
+    ports: ["${OLLAMA_PORT:-11434}:11434"]
+    volumes: [ollama-data:/root/.ollama]
+
+  # Engangsjob: henter modellen ind i Ollama. Prøver igen, indtil Ollama er klar.
+  ollama-pull:
+    image: ollama/ollama:latest
+    networks: [carrental-net]
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["ollama", "pull", "${OLLAMA_MODEL:-llama3.2:1b}"]
+    restart: on-failure
+    depends_on:
+      ollama: { condition: service_started }
+
   # ===================== Databaser (én pr. service) =====================
 
   user-db:
@@ -221,3 +245,4 @@ volumes:
   booking-db-data:
   payment-db-data:
   rabbitmq-data:
+  ollama-data:

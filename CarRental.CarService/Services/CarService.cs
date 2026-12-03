@@ -1,12 +1,14 @@
 using CarRental.CarService.Data;
 using CarRental.CarService.Models;
+using CarRental.CarService.ReadModel;
 using CarRental.Shared.DTOs;
 using CarRental.Shared.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace CarRental.CarService.Services;
 
-// Gemmer biler i PostgreSQL via EF Core (CarDbContext).
+// CQRS command-side: skriver til write-modellen (cars) og opdaterer derefter
+// read-modellen (car_listings) via CarListingProjector.
 public class CarService : ICarService
 {
     private readonly CarDbContext _db;
@@ -16,32 +18,16 @@ public class CarService : ICarService
         _db = db;
     }
 
-    // Krav: søgning/filtrering på lokation, dato, biltype.
-    public Task<List<Car>> SearchAsync(string? location, CarType? type, DateTime? startDate, DateTime? endDate)
-    {
-        var query = _db.Cars.AsNoTracking().Where(c => c.Status == CarAvailabilityStatus.Available);
-
-        if (!string.IsNullOrWhiteSpace(location))
-        {
-            var normalized = location.Trim().ToLower();
-            query = query.Where(c => c.Location.ToLower() == normalized);
-        }
-
-        if (type.HasValue)
-            query = query.Where(c => c.Type == type.Value);
-
-        // start/slut-dato tjekkes ikke her endnu — det kræver et kald til Booking Service.
-
-        return query.OrderBy(c => c.PricePerDay).ToListAsync();
-    }
-
     // Krav: admin kan tilføje/opdatere/fjerne biler.
     public async Task<Car> AddCarAsync(Car car)
     {
         car.Id = 0; // databasen tildeler næste ledige id
+        car.IsDeleted = false; // en ny bil kan ikke oprettes som tombstone
+        car.DeletedAt = null;
 
         _db.Cars.Add(car);
         await _db.SaveChangesAsync();
+        await CarListingProjector.ProjectAsync(_db, car.Id);
         return car;
     }
 
@@ -62,12 +48,26 @@ public class CarService : ICarService
         existing.Status = car.Status;
 
         await _db.SaveChangesAsync(); // DbUpdateConcurrencyException hvis bilen er ændret imens
+        await CarListingProjector.ProjectAsync(_db, existing.Id);
         return existing;
     }
 
+    // Tombstone pattern: rækken slettes ikke, den markeres som slettet.
+    // Gamle bookinger peger stadig på et gyldigt bil-id, og admin kan se hvad der er fjernet.
+    // Query filteret (!IsDeleted) gør, at en allerede slettet bil ikke rammes igen,
+    // så et gentaget DELETE returnerer false (404) uden at ændre noget (idempotent).
     public async Task<bool> RemoveCarAsync(int carId)
     {
-        var deleted = await _db.Cars.Where(c => c.Id == carId).ExecuteDeleteAsync();
+        var now = DateTime.UtcNow;
+        var deleted = await _db.Cars
+            .Where(c => c.Id == carId)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(c => c.IsDeleted, true)
+                .SetProperty(c => c.DeletedAt, now));
+
+        if (deleted > 0)
+            await CarListingProjector.ProjectAsync(_db, carId); // fjerner bilen fra read-modellen
+
         return deleted > 0;
     }
 
@@ -94,6 +94,9 @@ public class CarService : ICarService
             .Where(c => c.Id == carId && c.Status == CarAvailabilityStatus.Available)
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, CarAvailabilityStatus.Reserved));
 
+        if (updated == 1)
+            await CarListingProjector.ProjectAsync(_db, carId);
+
         return updated == 1;
     }
 
@@ -101,19 +104,11 @@ public class CarService : ICarService
     // Biler på værksted røres ikke.
     public async Task ReleaseAsync(int carId)
     {
-        await _db.Cars
+        var updated = await _db.Cars
             .Where(c => c.Id == carId && c.Status != CarAvailabilityStatus.InMaintenance)
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, CarAvailabilityStatus.Available));
-    }
 
-    // Simpel regelbaseret stand-in for AI-anbefalingen — skift senere til rigtigt kald.
-    public Task<List<Car>> GetAiRecommendationsAsync(int passengerCount, decimal maxPricePerDay)
-    {
-        return _db.Cars.AsNoTracking()
-            .Where(c => c.Status == CarAvailabilityStatus.Available)
-            .Where(c => c.PassengerCapacity >= passengerCount)
-            .Where(c => c.PricePerDay <= maxPricePerDay)
-            .OrderBy(c => c.PricePerDay)
-            .ToListAsync();
+        if (updated > 0)
+            await CarListingProjector.ProjectAsync(_db, carId);
     }
 }

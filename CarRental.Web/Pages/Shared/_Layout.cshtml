@@ -15,8 +15,10 @@
             <ul class="nav-links">
                 <li><a asp-page="/Index">Forside</a></li>
                 @* Teammates: tilføj links til Biler, Bookinger osv. her *@
+                <li><a asp-page="/Cars/Index">Biler</a></li>
                 @if (User.Identity?.IsAuthenticated == true)
                 {
+                    <li><a asp-page="/Bookings/Index">Mine bookinger</a></li>
                     <li><a asp-page="/Payment/Index">Betaling</a></li>
                 }
                 @if (User.IsInRole("Admin") || User.IsInRole("Employee"))

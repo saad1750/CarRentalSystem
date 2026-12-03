@@ -1,4 +1,7 @@
+using CarRental.CarService.Contracts;
+using CarRental.CarService.Ai;
 using CarRental.CarService.Models;
+using CarRental.CarService.ReadModel;
 using CarRental.CarService.Services;
 using CarRental.Shared.DTOs;
 using CarRental.Shared.Enums;
@@ -21,34 +24,59 @@ public class CarController : ControllerBase
 {
     private const string AdminRole = nameof(UserRole.Admin);
 
-    private readonly ICarService _carService;
+    private readonly ICarService _carService;                    // CQRS: commands (write-model)
+    private readonly ICarQueryService _queries;                  // CQRS: queries (read-model)
+    private readonly ICarRecommendationService _recommendations; // AI (Ollama)
 
     // Sat op via DI i Program.cs.
-    public CarController(ICarService carService)
+    public CarController(ICarService carService, ICarQueryService queries, ICarRecommendationService recommendations)
     {
         _carService = carService;
+        _queries = queries;
+        _recommendations = recommendations;
     }
 
-    // Krav: søgning/filtrering på lokation, dato, biltype.
+    // Krav: søgning/filtrering. Læser read-modellen (samme data som GraphQL "cars").
+    // startDate/endDate tages imod for bagudkompatibilitet; ledighed i perioden afgøres af Booking Service.
     [HttpGet("search")]
     [AllowAnonymous]
     public async Task<IActionResult> Search(
         [FromQuery] string? location,
         [FromQuery] CarType? type,
         [FromQuery] DateTime? startDate,
-        [FromQuery] DateTime? endDate)
+        [FromQuery] DateTime? endDate,
+        [FromQuery] decimal? maxPricePerDay,
+        [FromQuery] int? minPassengers,
+        CancellationToken ct)
     {
-        var cars = await _carService.SearchAsync(location, type, startDate, endDate);
-        return Ok(cars);
+        var cars = await _queries.SearchAsync(new CarSearchCriteria(location, type, maxPricePerDay, minPassengers), ct);
+        return Ok(cars.Select(CarSummaryDto.From));
     }
 
-    // Krav: AI-anbefaling ud fra passagerer og prisinterval.
+    [HttpGet("{carId:int}")]
+    [AllowAnonymous]
+    public async Task<IActionResult> GetById(int carId, CancellationToken ct)
+    {
+        var car = await _queries.GetByIdAsync(carId, ct);
+        return car is null ? NotFound() : Ok(CarSummaryDto.From(car));
+    }
+
+    // Krav: AI-anbefaling ud fra passagerer, prisinterval og kundens ønsker (Ollama, med fallback).
     [HttpGet("recommendations")]
     [AllowAnonymous]
-    public async Task<IActionResult> GetRecommendations([FromQuery] int passengers, [FromQuery] decimal maxPrice)
+    public async Task<IActionResult> GetRecommendations(
+        [FromQuery] int passengers, [FromQuery] decimal maxPrice, [FromQuery] string? wishes, CancellationToken ct)
     {
-        var recommendations = await _carService.GetAiRecommendationsAsync(passengers, maxPrice);
-        return Ok(recommendations);
+        var result = await _recommendations.RecommendAsync(passengers, maxPrice, wishes, ct);
+        return Ok(result);
+    }
+
+    // Admin: tombstones – biler der er "slettet", men stadig findes af hensyn til historik.
+    [HttpGet("deleted")]
+    [Authorize(Roles = AdminRole)]
+    public async Task<IActionResult> GetDeleted(CancellationToken ct)
+    {
+        return Ok(await _queries.GetDeletedAsync(ct));
     }
 
     // Kaldes af Booking Service.
@@ -83,7 +111,7 @@ public class CarController : ControllerBase
     public async Task<IActionResult> AddCar(Car car)
     {
         var created = await _carService.AddCarAsync(car);
-        return CreatedAtAction(nameof(Search), new { id = created.Id }, created);
+        return CreatedAtAction(nameof(GetById), new { carId = created.Id }, created);
     }
 
     [HttpPut("{carId:int}")]
@@ -97,6 +125,7 @@ public class CarController : ControllerBase
         return updated is null ? NotFound() : Ok(updated);
     }
 
+    // Tombstone: bilen markeres som slettet, rækken bliver liggende.
     [HttpDelete("{carId:int}")]
     [Authorize(Roles = AdminRole)]
     public async Task<IActionResult> RemoveCar(int carId)

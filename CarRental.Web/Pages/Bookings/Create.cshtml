@@ -1,0 +1,33 @@
+@page
+@model CarRental.Web.Pages.Bookings.CreateModel
+@{
+    ViewData["Title"] = "Book bil";
+}
+
+<div class="card auth-box">
+    <h1>Book bil #@Model.Input.CarId</h1>
+
+    @if (Model.Error is not null)
+    {
+        <div class="alert alert-error">@Model.Error</div>
+    }
+
+    <form method="post">
+        <input type="hidden" asp-for="Input.CarId" />
+        <input type="hidden" asp-for="Input.IdempotencyKey" />
+
+        <div class="field">
+            <label asp-for="Input.StartDate">Afhentning</label>
+            <input asp-for="Input.StartDate" type="date" />
+            <span asp-validation-for="Input.StartDate" class="field-error"></span>
+        </div>
+        <div class="field">
+            <label asp-for="Input.EndDate">Aflevering</label>
+            <input asp-for="Input.EndDate" type="date" />
+            <span asp-validation-for="Input.EndDate" class="field-error"></span>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block">Book og gå til betaling</button>
+    </form>
+    <p class="muted" style="margin-top:12px">Gratis annullering indtil 48 timer før afhentning.</p>
+</div>

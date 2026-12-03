@@ -1,5 +1,6 @@
 using CarRental.CarService.Data;
 using CarRental.CarService.Models;
+using CarRental.CarService.ReadModel;
 using CarRental.Shared.DTOs;
 using CarRental.Shared.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -18,6 +19,7 @@ public class CarServiceTests
     private PostgreSqlContainer _postgres = null!;
     private string _connectionString = null!;
     private CarSvc _sut = null!;
+    private CarQueryService _queries = null!;
 
     // Tæller, så hver test får sin egen tomme database i containeren.
     private static int _dbCounter;
@@ -47,10 +49,16 @@ public class CarServiceTests
         await db.Database.EnsureCreatedAsync();
 
         _sut = new CarSvc(NewContext());
+        _queries = new CarQueryService(new TestDbContextFactory(NewContext));
     }
 
     private CarDbContext NewContext() =>
         new(new DbContextOptionsBuilder<CarDbContext>().UseNpgsql(_connectionString).Options);
+
+    private sealed class TestDbContextFactory(Func<CarDbContext> create) : IDbContextFactory<CarDbContext>
+    {
+        public CarDbContext CreateDbContext() => create();
+    }
 
     private Task<Car> AddCarAsync(CarType type = CarType.Compact, int seats = 5, decimal price = 399m,
         string location = "København", CarAvailabilityStatus status = CarAvailabilityStatus.Available)
@@ -62,7 +70,7 @@ public class CarServiceTests
         });
     }
 
-    // ---------- Søgning ----------
+    // ---------- Søgning (CQRS query-side / read-model) ----------
 
     [Test]
     public async Task Search_ByLocation_IsCaseInsensitive()
@@ -70,9 +78,9 @@ public class CarServiceTests
         var car = await AddCarAsync(location: "Roskilde");
         await AddCarAsync(location: "Aarhus");
 
-        var result = await _sut.SearchAsync("ROSKILDE", null, null, null);
+        var result = await _queries.SearchAsync(new CarSearchCriteria(Location: "ROSKILDE"));
 
-        Assert.That(result.Select(c => c.Id), Is.EqualTo(new[] { car.Id }));
+        Assert.That(result.Select(c => c.CarId), Is.EqualTo(new[] { car.Id }));
     }
 
     [Test]
@@ -81,7 +89,7 @@ public class CarServiceTests
         await AddCarAsync(CarType.SUV);
         await AddCarAsync(CarType.Economy);
 
-        var result = await _sut.SearchAsync(null, CarType.SUV, null, null);
+        var result = await _queries.SearchAsync(new CarSearchCriteria(Type: CarType.SUV));
 
         Assert.That(result, Has.Count.EqualTo(1));
         Assert.That(result[0].Type, Is.EqualTo(CarType.SUV));
@@ -92,7 +100,7 @@ public class CarServiceTests
     {
         await AddCarAsync(status: CarAvailabilityStatus.InMaintenance);
 
-        var result = await _sut.SearchAsync(null, null, null, null);
+        var result = await _queries.SearchAsync(new CarSearchCriteria());
 
         Assert.That(result, Is.Empty);
     }
@@ -183,19 +191,57 @@ public class CarServiceTests
         Assert.That(result.IsAvailable, Is.False);
     }
 
-    // ---------- AI-anbefaling ----------
-
     [Test]
-    public async Task Recommendations_FilterOnPassengersAndPrice_CheapestFirst()
+    public async Task Search_FilterOnPassengersAndPrice_CheapestFirst()
     {
+        // Samme forfiltrering som AI-anbefalingen bruger, før kandidaterne sendes til Ollama.
         var cheap = await AddCarAsync(seats: 7, price: 500m);
         var expensive = await AddCarAsync(seats: 9, price: 900m);
         await AddCarAsync(seats: 8, price: 2000m);   // for dyr
         await AddCarAsync(seats: 4, price: 100m);    // for få pladser
 
-        var result = await _sut.GetAiRecommendationsAsync(passengerCount: 7, maxPricePerDay: 1000m);
+        var result = await _queries.SearchAsync(new CarSearchCriteria(MaxPricePerDay: 1000m, MinPassengers: 7));
 
-        Assert.That(result.Select(c => c.Id), Is.EqualTo(new[] { cheap.Id, expensive.Id }));
+        Assert.That(result.Select(c => c.CarId), Is.EqualTo(new[] { cheap.Id, expensive.Id }));
+    }
+
+    [Test]
+    public async Task ReadModel_ReservedCar_DisappearsFromSearch_AndReturnsAfterRelease()
+    {
+        var car = await AddCarAsync();
+
+        await _sut.TryReserveAsync(car.Id);
+        Assert.That(await _queries.SearchAsync(new CarSearchCriteria()), Is.Empty);
+
+        await _sut.ReleaseAsync(car.Id);
+        Assert.That((await _queries.SearchAsync(new CarSearchCriteria())).Select(c => c.CarId),
+            Is.EqualTo(new[] { car.Id }));
+    }
+
+    [Test]
+    public async Task ReadModel_UpdateCar_IsProjected()
+    {
+        var car = await AddCarAsync(price: 399m);
+        car.PricePerDay = 449m;
+
+        await _sut.UpdateCarAsync(car);
+
+        var listing = await _queries.GetByIdAsync(car.Id);
+        Assert.That(listing!.PricePerDay, Is.EqualTo(449m));
+        Assert.That(listing.DisplayName, Is.EqualTo("VW Golf"));
+    }
+
+    [Test]
+    public async Task ReadModel_Rebuild_RestoresMissingListings()
+    {
+        var car = await AddCarAsync();
+        await using (var db = NewContext())
+            await db.CarListings.ExecuteDeleteAsync(); // simulér at read-modellen er tabt
+
+        await using (var db = NewContext())
+            await CarListingProjector.RebuildAsync(db);
+
+        Assert.That(await _queries.GetByIdAsync(car.Id), Is.Not.Null);
     }
 
     // ---------- Admin: flådestyring ----------
@@ -219,12 +265,52 @@ public class CarServiceTests
         Assert.That(result, Is.Null);
     }
 
+    // ---------- Tombstone ----------
+
     [Test]
-    public async Task RemoveCar_RemovesIt()
+    public async Task RemoveCar_SecondDeleteReturnsFalse()
     {
         var car = await AddCarAsync();
 
         Assert.That(await _sut.RemoveCarAsync(car.Id), Is.True);
         Assert.That(await _sut.RemoveCarAsync(car.Id), Is.False);
+    }
+
+    [Test]
+    public async Task RemoveCar_KeepsRowAsTombstone()
+    {
+        var car = await AddCarAsync();
+
+        await _sut.RemoveCarAsync(car.Id);
+
+        await using var db = NewContext();
+        var row = await db.Cars.IgnoreQueryFilters().SingleAsync(c => c.Id == car.Id);
+        Assert.That(row.IsDeleted, Is.True);
+        Assert.That(row.DeletedAt, Is.Not.Null);
+        Assert.That(await db.Cars.AnyAsync(c => c.Id == car.Id), Is.False, "query filter skal skjule den");
+    }
+
+    [Test]
+    public async Task RemoveCar_IsHiddenFromSearch_AndCannotBeReserved()
+    {
+        var car = await AddCarAsync();
+
+        await _sut.RemoveCarAsync(car.Id);
+
+        Assert.That(await _queries.SearchAsync(new CarSearchCriteria()), Is.Empty);
+        Assert.That(await _sut.TryReserveAsync(car.Id), Is.False);
+        var availability = await _sut.CheckAvailabilityAsync(new CarAvailabilityRequestDto { CarId = car.Id });
+        Assert.That(availability.IsAvailable, Is.False);
+    }
+
+    [Test]
+    public async Task RemoveCar_ShowsUpInDeletedList()
+    {
+        var car = await AddCarAsync();
+
+        await _sut.RemoveCarAsync(car.Id);
+
+        var deleted = await _queries.GetDeletedAsync();
+        Assert.That(deleted.Select(c => c.Id), Is.EqualTo(new[] { car.Id }));
     }
 }

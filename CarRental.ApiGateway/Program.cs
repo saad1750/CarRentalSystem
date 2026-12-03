@@ -54,6 +54,9 @@ app.UseAuthorization();
 app.MapMethods("/api/user/{id:int}/eligibility", new[] { "GET" }, () => Results.NotFound());
 app.MapMethods("/api/car/{id:int}/reserve", new[] { "POST" }, () => Results.NotFound());
 app.MapMethods("/api/car/{id:int}/release", new[] { "POST" }, () => Results.NotFound());
+app.MapMethods("/api/v1/users/{id:int}/eligibility", new[] { "GET" }, () => Results.NotFound());
+app.MapMethods("/api/v1/cars/{id:int}/reserve", new[] { "POST" }, () => Results.NotFound());
+app.MapMethods("/api/v1/cars/{id:int}/release", new[] { "POST" }, () => Results.NotFound());
 
 // Simpelt health-endpoint, så man kan se at gatewayen kører.
 app.MapGet("/health", () => Results.Ok(new { status = "ok", service = "api-gateway" }));

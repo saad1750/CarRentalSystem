@@ -22,6 +22,13 @@ builder.Services.AddTransient<BearerTokenHandler>();
 builder.Services.AddHttpClient<PaymentApiClient>(client => client.BaseAddress = gatewayUrl)
     .AddHttpMessageHandler<BearerTokenHandler>();
 
+// Car Service (GraphQL via gatewayen): søgning og AI-anbefalinger. Kræver ikke login.
+builder.Services.AddHttpClient<CarGraphQLClient>(client => client.BaseAddress = gatewayUrl);
+
+// Booking Service (REST via gatewayen): opret, annullér og historik. Sender brugerens JWT.
+builder.Services.AddHttpClient<BookingApiClient>(client => client.BaseAddress = gatewayUrl)
+    .AddHttpMessageHandler<BearerTokenHandler>();
+
 // ---------- Authentication ----------
 // Frontend logger brugeren ind med en cookie. Cookien indeholder JWT'en fra User Service,
 // så den kan sendes videre til gatewayen (se BearerTokenHandler).
