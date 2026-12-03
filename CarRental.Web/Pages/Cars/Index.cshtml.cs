@@ -32,6 +32,9 @@ public class IndexModel : PageModel
     public CarRecommendationResultDto? Recommendation { get; private set; }
     public string? Error { get; private set; }
 
+    public bool IsFiltered => !string.IsNullOrWhiteSpace(Location) || !string.IsNullOrWhiteSpace(Type)
+                              || MaxPrice is not null || MinPassengers is not null;
+
     public static readonly string[] CarTypes = { "ECONOMY", "COMPACT", "SUV", "LUXURY", "VAN" };
 
     public async Task OnGetAsync(CancellationToken ct)
@@ -66,9 +69,5 @@ public class IndexModel : PageModel
         }
     }
 
-    public static string TypeName(string type) => type switch
-    {
-        "ECONOMY" => "Economy", "COMPACT" => "Compact", "SUV" => "SUV", "LUXURY" => "Luksus", "VAN" => "Van",
-        _ => type
-    };
+    public static string TypeName(string type) => Labels.CarType(type);
 }

@@ -4,9 +4,13 @@
     ViewData["Title"] = "Forside";
 }
 
-<section class="hero">
-    <h1>Lej en bil – nemt og hurtigt</h1>
-    <p class="muted">Find en ledig bil, book den og betal online.</p>
+<section class="hero hero-banner">
+    <div>
+        <h1>Lej en bil – nemt og hurtigt</h1>
+        <p>Find en ledig bil, book den og betal online. Gratis afbestilling op til 48 timer før.</p>
+        <a class="btn btn-primary" asp-page="/Cars/Index">Find bil</a>
+    </div>
+    <img src="/img/cars/photos/bmw-5-series.jpg" onerror="this.onerror=null;this.src='/img/cars/luxury.svg'" alt="" class="hero-img" />
 </section>
 
 @if (User.Identity?.IsAuthenticated == true)
@@ -16,10 +20,48 @@
         <p>Du er logget ind som <strong>@Model.Role</strong>.</p>
     </div>
 }
-else
-{
-    <div class="card">
-        <p>Log ind for at se og booke biler.</p>
-        <a class="btn btn-primary" asp-page="/Account/Login">Log ind</a>
-    </div>
-}
+
+<div class="car-grid">
+    <a class="card tile" asp-page="/Cars/Index">
+        <h3>Find bil</h3>
+        <p class="muted">Søg på lokation og biltype, eller få en anbefaling.</p>
+    </a>
+
+    @if (User.IsInRole("Customer"))
+    {
+        <a class="card tile" asp-page="/Bookings/Index">
+            <h3>Mine bookinger</h3>
+            <p class="muted">Se status, betal eller annuller.</p>
+        </a>
+        <a class="card tile" asp-page="/Account/Profile">
+            <h3>Min profil</h3>
+            <p class="muted">Dine oplysninger og om du må leje.</p>
+        </a>
+    }
+    @if (User.Identity?.IsAuthenticated != true)
+    {
+        <a class="card tile" asp-page="/Account/Login">
+            <h3>Log ind</h3>
+            <p class="muted">Med email eller Google.</p>
+        </a>
+        <a class="card tile" asp-page="/Account/Register">
+            <h3>Opret konto</h3>
+            <p class="muted">Kræver 21+ år og gyldigt kørekort.</p>
+        </a>
+    }
+
+    @if (User.IsInRole("Admin") || User.IsInRole("Employee"))
+    {
+        <a class="card tile" asp-page="/Staff/Index">
+            <h3>Personale</h3>
+            <p class="muted">Kunder, afhentning og aflevering.</p>
+        </a>
+    }
+    @if (User.IsInRole("Admin"))
+    {
+        <a class="card tile" asp-page="/Admin/Cars/Index">
+            <h3>Flåde</h3>
+            <p class="muted">Tilføj, ret og fjern biler.</p>
+        </a>
+    }
+</div>

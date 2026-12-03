@@ -1,0 +1,60 @@
+@page
+@model CarRental.Web.Pages.Admin.Cars.IndexModel
+@{
+    ViewData["Title"] = "Flåde";
+}
+
+<section class="hero">
+    <h1>Flådestyring</h1>
+    <p class="muted">Tilføj, ret og fjern biler. Listen viser hele flåden – også reserverede, udlejede og biler på værksted.</p>
+</section>
+
+@if (Model.Message is not null)
+{
+    <div class="alert alert-success">@Model.Message</div>
+}
+@if (Model.ActionError is not null)
+{
+    <div class="alert alert-error">@Model.ActionError</div>
+}
+@if (Model.Error is not null)
+{
+    <div class="alert alert-error">@Model.Error</div>
+}
+
+<div class="staff-grid">
+    <div class="card table-card">
+        <h2>Biler (@Model.Cars.Count)</h2>
+        <table class="table">
+            <thead><tr><th>#</th><th>Bil</th><th>Type</th><th>Pladser</th><th>Pris/dag</th><th>Lokation</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var c in Model.Cars)
+                {
+                    <tr>
+                        <td>@c.Id</td>
+                        <td class="car-cell"><img src="@Labels.CarPhoto(c.Make, c.Model)" onerror="carImgFallback(this)" data-fallback="@Labels.CarFallbacks(c.Type)" alt="" class="thumb" /><div>@c.Make @c.Model</div></td>
+                        <td>@Labels.CarType(c.Type)</td>
+                        <td>@c.PassengerCapacity</td>
+                        <td>@Labels.Kr(c.PricePerDay)</td>
+                        <td>@c.Location</td>
+                        <td><span class="status @(c.Status == CarStatus.Available ? "status-ok" : c.Status == CarStatus.InMaintenance ? "status-error" : "status-pending")">@Labels.CarStatus(c.Status)</span></td>
+                        <td class="actions">
+                            <a class="btn btn-link btn-small" asp-page="/Admin/Cars/Edit" asp-route-id="@c.Id">Ret</a>
+                            <form method="post" asp-page-handler="Delete" class="inline"
+                                  onsubmit="return confirm('Fjern @c.Make @c.Model?');">
+                                <input type="hidden" name="carId" value="@c.Id" />
+                                <button type="submit" class="btn btn-danger btn-small">Fjern</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <form method="post" asp-page-handler="Add" class="card">
+        <h2>Tilføj bil</h2>
+        <partial name="_CarFields" model="Model.Input" />
+        <button type="submit" class="btn btn-primary btn-block">Tilføj</button>
+    </form>
+</div>

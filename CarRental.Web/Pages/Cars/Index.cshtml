@@ -1,12 +1,56 @@
 @page
 @model CarRental.Web.Pages.Cars.IndexModel
 @{
-    ViewData["Title"] = "Biler";
+    ViewData["Title"] = "Find bil";
+    var canBook = !User.IsInRole("Admin") && !User.IsInRole("Employee");
 }
 
-<section class="hero">
-    <h1>Find en bil</h1>
-    <p class="muted">Søg blandt ledige biler, eller få en anbefaling fra vores AI.</p>
+@* Søgning og AI-anbefaling går til Car Service via GraphQL (CarGraphQLClient). *@
+<section class="search-hero">
+    <h1>Lej en bil</h1>
+    <p>Søg blandt ledige biler – eller lad vores AI anbefale en bil ud fra jeres behov.</p>
+
+    <form method="get" class="search-bar search-bar-4">
+        <div class="search-field">
+            <label asp-for="Location">Afhentning</label>
+            <input asp-for="Location" placeholder="By, fx København" />
+        </div>
+        <div class="search-field">
+            <label asp-for="Type">Biltype</label>
+            <select asp-for="Type">
+                <option value="">Alle typer</option>
+                @foreach (var t in CarRental.Web.Pages.Cars.IndexModel.CarTypes)
+                {
+                    <option value="@t">@Labels.CarType(t)</option>
+                }
+            </select>
+        </div>
+        <div class="search-field">
+            <label asp-for="MaxPrice">Maks. pris/dag</label>
+            <input asp-for="MaxPrice" type="number" min="0" step="1" placeholder="kr." />
+        </div>
+        <div class="search-field">
+            <label asp-for="MinPassengers">Pladser</label>
+            <input asp-for="MinPassengers" type="number" min="1" max="9" placeholder="Mindst" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-search">Vis biler</button>
+    </form>
+
+    <form method="post" asp-page-handler="Recommend" class="search-bar search-bar-secondary">
+        <div class="search-field">
+            <label asp-for="Passengers">Personer</label>
+            <input asp-for="Passengers" type="number" min="1" max="9" />
+        </div>
+        <div class="search-field">
+            <label asp-for="RecommendMaxPrice">Maks. pris/dag</label>
+            <input asp-for="RecommendMaxPrice" type="number" min="1" step="1" />
+        </div>
+        <div class="search-field">
+            <label asp-for="Wishes">Jeres ønsker</label>
+            <input asp-for="Wishes" maxlength="300" placeholder="fx familieferie med meget bagage" />
+        </div>
+        <button type="submit" class="btn btn-outline-light btn-search">✨ AI-anbefaling</button>
+    </form>
 </section>
 
 @if (Model.Error is not null)
@@ -14,98 +58,41 @@
     <div class="alert alert-error">@Model.Error</div>
 }
 
-<div class="payment-grid">
-    <div class="card">
-        <h2>Søg</h2>
-        <form method="get">
-            <div class="field">
-                <label asp-for="Location">Lokation</label>
-                <input asp-for="Location" placeholder="fx København" />
-            </div>
-            <div class="field">
-                <label asp-for="Type">Biltype</label>
-                <select asp-for="Type" class="select">
-                    <option value="">Alle</option>
-                    @foreach (var t in CarRental.Web.Pages.Cars.IndexModel.CarTypes)
-                    {
-                        <option value="@t">@CarRental.Web.Pages.Cars.IndexModel.TypeName(t)</option>
-                    }
-                </select>
-            </div>
-            <div class="field">
-                <label asp-for="MaxPrice">Maks pris pr. dag (kr.)</label>
-                <input asp-for="MaxPrice" type="number" min="0" step="1" />
-            </div>
-            <div class="field">
-                <label asp-for="MinPassengers">Mindst antal pladser</label>
-                <input asp-for="MinPassengers" type="number" min="1" max="9" />
-            </div>
-            <button type="submit" class="btn btn-primary">Søg</button>
-        </form>
+@if (Model.Recommendation is { } rec)
+{
+    <div class="results-head">
+        <h2>Anbefalet til jer</h2>
+        <span class="muted">@(rec.Source == "AI" ? "af AI (Ollama)" : "AI er ikke tilgængelig – her er de billigste passende biler")</span>
     </div>
-
-    <div class="card">
-        <h2>AI-anbefaling</h2>
-        <form method="post" asp-page-handler="Recommend">
-            <div class="field">
-                <label asp-for="Passengers">Antal personer</label>
-                <input asp-for="Passengers" type="number" min="1" max="9" />
-            </div>
-            <div class="field">
-                <label asp-for="RecommendMaxPrice">Maks pris pr. dag (kr.)</label>
-                <input asp-for="RecommendMaxPrice" type="number" min="1" step="1" />
-            </div>
-            <div class="field">
-                <label asp-for="Wishes">Dine ønsker</label>
-                <input asp-for="Wishes" maxlength="300" placeholder="fx familieferie med meget bagage" />
-            </div>
-            <button type="submit" class="btn btn-primary">Anbefal en bil</button>
-        </form>
-
-        @if (Model.Recommendation is { } rec)
+    @if (rec.Recommendations.Count == 0)
+    {
+        <div class="card"><p class="muted">Ingen ledige biler matcher.</p></div>
+    }
+    <div class="car-grid rec-grid">
+        @foreach (var r in rec.Recommendations)
         {
-            <p class="muted" style="margin-top:16px">
-                @(rec.Source == "AI" ? "Anbefalet af AI (Ollama)" : "AI er ikke tilgængelig – her er de billigste passende biler")
-            </p>
-            @if (rec.Recommendations.Count == 0)
-            {
-                <p>Ingen ledige biler matcher.</p>
-            }
-            @foreach (var r in rec.Recommendations)
-            {
-                <div class="rec">
-                    <strong>@r.Car.DisplayName</strong> – @r.Car.PricePerDay.ToString("N0") kr./dag
-                    <div class="muted">@r.Reason</div>
-                    <a class="btn btn-link" asp-page="/Bookings/Create" asp-route-carId="@r.Car.CarId">Book</a>
-                </div>
-            }
+            <partial name="_CarCard" model="r.Car" view-data='new ViewDataDictionary(ViewData) { ["Reason"] = r.Reason, ["CanBook"] = canBook }' />
         }
     </div>
+}
+
+<div class="results-head">
+    <h2>Ledige biler</h2>
+    <span class="muted">@Model.Cars.Count biler</span>
+    @if (Model.IsFiltered)
+    {
+        <a class="btn btn-link" asp-page="/Cars/Index">Nulstil filtre</a>
+    }
 </div>
 
-<div class="card">
-    <h2>Ledige biler (@Model.Cars.Count)</h2>
-    @if (Model.Cars.Count == 0)
+@if (Model.Cars.Count == 0 && Model.Error is null)
+{
+    <div class="card"><p class="muted">Ingen ledige biler matcher søgningen.</p></div>
+}
+
+<div class="car-grid">
+    @foreach (var car in Model.Cars)
     {
-        <p class="muted">Ingen ledige biler matcher søgningen.</p>
-    }
-    else
-    {
-        <table class="table">
-            <thead><tr><th>Bil</th><th>Type</th><th>Pladser</th><th>Lokation</th><th>Pris pr. dag</th><th></th></tr></thead>
-            <tbody>
-            @foreach (var c in Model.Cars)
-            {
-                <tr>
-                    <td>@c.DisplayName</td>
-                    <td>@CarRental.Web.Pages.Cars.IndexModel.TypeName(c.Type)</td>
-                    <td>@c.PassengerCapacity</td>
-                    <td>@c.Location</td>
-                    <td>@c.PricePerDay.ToString("N0") kr.</td>
-                    <td><a class="btn btn-link" asp-page="/Bookings/Create" asp-route-carId="@c.CarId">Book</a></td>
-                </tr>
-            }
-            </tbody>
-        </table>
+        <partial name="_CarCard" model="car" view-data='new ViewDataDictionary(ViewData) { ["CanBook"] = canBook }' />
     }
 </div>

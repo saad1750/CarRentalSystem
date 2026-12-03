@@ -8,7 +8,7 @@ namespace CarRental.Web.Pages.Bookings;
 
 // Mine bookinger: historik og annullering (REST til Booking Service).
 // Annullering af en betalt booking starter refund i Payment Service (saga via RabbitMQ).
-[Authorize]
+[Authorize(Roles = "Customer")]
 public class IndexModel : PageModel
 {
     private readonly BookingApiClient _bookings;
@@ -34,7 +34,7 @@ public class IndexModel : PageModel
             Error = result.Error;
         else
             Message = result.Booking.CancellationFee is > 0
-                ? $"Booking {bookingId} er annulleret med et gebyr på {result.Booking.CancellationFee:N2} kr. Resten refunderes."
+                ? $"Booking {bookingId} er annulleret med et gebyr på {Labels.Kr2(result.Booking.CancellationFee.Value)}. Resten refunderes."
                 : $"Booking {bookingId} er annulleret. Er den betalt, refunderes beløbet automatisk.";
 
         await LoadAsync(ct);
@@ -56,17 +56,6 @@ public class IndexModel : PageModel
             Error ??= "Kunne ikke hente dine bookinger lige nu.";
         }
     }
-
-    public static (string Text, string Css) Describe(BookingStatus status) => status switch
-    {
-        BookingStatus.Pending => ("Afventer betaling", "status-pending"),
-        BookingStatus.Confirmed => ("Bekræftet", "status-ok"),
-        BookingStatus.CancelledFree => ("Annulleret", "status-info"),
-        BookingStatus.CancelledWithFee => ("Annulleret (gebyr)", "status-info"),
-        BookingStatus.PickedUp => ("Afhentet", "status-ok"),
-        BookingStatus.Completed => ("Afsluttet", "status-info"),
-        _ => ("Fejlet", "status-error")
-    };
 
     public static bool CanCancel(BookingStatus s) => s is BookingStatus.Pending or BookingStatus.Confirmed;
 }

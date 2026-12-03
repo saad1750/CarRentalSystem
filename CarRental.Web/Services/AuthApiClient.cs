@@ -33,6 +33,21 @@ public class AuthApiClient
         return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<LoginResult>(ct) : null;
     }
 
+    // Opret kunde. User Service logger kunden ind med det samme og sender en JWT tilbage.
+    public async Task<(LoginResult? Result, string? Error)> RegisterAsync(object request, CancellationToken ct = default)
+    {
+        var response = await _http.PostAsJsonAsync("api/v1/auth/register", request, ct);
+        if (response.IsSuccessStatusCode)
+            return (await response.Content.ReadFromJsonAsync<LoginResult>(ct), null);
+
+        return (null, response.StatusCode switch
+        {
+            System.Net.HttpStatusCode.Conflict => "Der findes allerede en bruger med denne email.",
+            System.Net.HttpStatusCode.BadRequest => "Tjek dine oplysninger og prøv igen.",
+            _ => $"Kunne ikke oprette brugeren lige nu ({(int)response.StatusCode})."
+        });
+    }
+
     // Laver cookie-identiteten ud fra vores egen JWT-login (både email/kodeord og Google).
     // Rollen kommer fra User Service, så [Authorize(Roles = "Admin")] virker på Razor Pages.
     public static ClaimsPrincipal CreatePrincipal(LoginResult result)

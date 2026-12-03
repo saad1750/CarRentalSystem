@@ -1,0 +1,36 @@
+@model CarRental.Web.Services.CarListingDto
+@* Ét bilkort (bruges til søgeresultater og AI-anbefalinger). *@
+@{
+    var reason = ViewData["Reason"] as string;
+    var canBook = ViewData["CanBook"] as bool? ?? true;
+    var type = Labels.ParseCarType(Model.Type);
+}
+<div class="car-card">
+    <div class="car-card-top">
+        <h3>@Model.DisplayName</h3>
+        <p class="muted">eller lignende · @Labels.CarType(type)</p>
+    </div>
+    <div class="car-img">
+        <img src="@Labels.CarPhoto(Model.DisplayName)" onerror="carImgFallback(this)"
+             data-fallback="@Labels.CarFallbacks(type)" alt="@Model.DisplayName" loading="lazy" />
+    </div>
+    @if (reason is not null)
+    {
+        <p class="car-reason">✨ @reason</p>
+    }
+    <ul class="car-specs">
+        <li>👥 @Model.PassengerCapacity</li>
+        <li>📍 @Model.Location</li>
+        <li>✔ Fri afbestilling 48 t</li>
+    </ul>
+    <div class="car-footer">
+        <div>
+            <span class="price">@Labels.Kr(Model.PricePerDay)</span>
+            <span class="muted">/ dag</span>
+        </div>
+        @if (canBook)
+        {
+            <a class="btn btn-primary" asp-page="/Bookings/Create" asp-route-carId="@Model.CarId">Vælg</a>
+        }
+    </div>
+</div>

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 210">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eef2ff"/><stop offset="1" stop-color="#f8fafc"/></linearGradient>
+<linearGradient id="paint" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b82f6"/><stop offset="1" stop-color="#1d4ed8"/></linearGradient>
+<linearGradient id="glass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#dbeafe"/><stop offset="1" stop-color="#93c5fd"/></linearGradient>
+</defs>
+<rect width="420" height="210" fill="url(#bg)"/>
+<ellipse cx="210" cy="178" rx="175" ry="9" fill="#cbd5e1" opacity=".7"/>
+<path d="M50,150 L50,120 Q52,108 70,106 L120,104 L160,72 Q168,66 180,66 L250,66 Q262,66 270,74 L300,104 L345,108 Q362,111 365,126 L365,150 Z" fill="url(#paint)" stroke="#1d4ed8" stroke-width="2" stroke-linejoin="round"/>
+<path d="M168,100 L188,74 L222,74 L222,100 Z" fill="url(#glass)"/><path d="M230,100 L230,74 L258,74 Q264,74 268,80 L286,100 Z" fill="url(#glass)"/>
+<rect x="354" y="116" width="12" height="6" rx="3" fill="#fde68a"/>
+<circle cx="115" cy="150" r="24" fill="#111827"/><circle cx="115" cy="150" r="12" fill="#d1d5db"/><circle cx="115" cy="150" r="4" fill="#6b7280"/><circle cx="300" cy="150" r="24" fill="#111827"/><circle cx="300" cy="150" r="12" fill="#d1d5db"/><circle cx="300" cy="150" r="4" fill="#6b7280"/>
+</svg>

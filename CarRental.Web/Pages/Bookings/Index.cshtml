@@ -6,56 +6,89 @@
 
 <section class="hero">
     <h1>Mine bookinger</h1>
-    <p class="muted"><a asp-page="/Cars/Index">Find en bil</a> for at lave en ny booking.</p>
+    <p class="muted">Status opdateres automatisk, når betalingen er gennemført (via RabbitMQ). <a asp-page="/Cars/Index">Find en bil</a> for at lave en ny booking.</p>
 </section>
 
 @if (Model.Message is not null)
 {
-    <div class="alert alert-info">@Model.Message</div>
+    <div class="alert alert-success">@Model.Message</div>
 }
 @if (Model.Error is not null)
 {
     <div class="alert alert-error">@Model.Error</div>
 }
 
-<div class="card">
-    @if (Model.Bookings.Count == 0)
-    {
-        <p class="muted">Du har ingen bookinger endnu.</p>
-    }
-    else
-    {
+@if (Model.Bookings.Count == 0 && Model.Error is null)
+{
+    <div class="card">
+        <p>Du har ingen bookinger endnu.</p>
+        <a class="btn btn-primary" asp-page="/Cars/Index">Find en bil</a>
+    </div>
+}
+else if (Model.Bookings.Count > 0)
+{
+    <div class="card table-card">
         <table class="table">
-            <thead><tr><th>#</th><th>Bil</th><th>Periode</th><th>Pris</th><th>Status</th><th></th></tr></thead>
-            <tbody>
-            @foreach (var b in Model.Bookings)
-            {
-                var (text, css) = CarRental.Web.Pages.Bookings.IndexModel.Describe(b.Status);
+            <thead>
                 <tr>
-                    <td>@b.Id</td>
-                    <td>@(b.CarMake is null ? $"Bil #{b.CarId}" : $"{b.CarMake} {b.CarModel}")</td>
-                    <td>@b.StartDate.ToLocalTime().ToString("dd-MM-yyyy") – @b.EndDate.ToLocalTime().ToString("dd-MM-yyyy")</td>
-                    <td>@b.TotalPrice.ToString("N2") kr.</td>
-                    <td><span class="status @css">@text</span></td>
-                    <td class="actions">
-                        @if (b.Status == CarRental.Web.Services.BookingStatus.Pending)
-                        {
-                            <a class="btn btn-link" asp-page="/Payment/Index" asp-route-bookingId="@b.Id" asp-route-amount="@b.TotalPrice">Betal</a>
-                        }
-                        else
-                        {
-                            <a class="btn btn-link" asp-page="/Payment/Index" asp-route-bookingId="@b.Id">Betaling</a>
-                        }
-                        @if (CarRental.Web.Pages.Bookings.IndexModel.CanCancel(b.Status))
-                        {
-                            <form method="post" asp-page-handler="Cancel" asp-route-bookingId="@b.Id" class="inline">
-                                <button type="submit" class="btn btn-link danger">Annullér</button>
-                            </form>
-                        }
-                    </td>
+                    <th>#</th><th>Bil</th><th>Periode</th><th>Afhentning</th><th>Pris</th><th>Status</th><th></th>
                 </tr>
-            }
+            </thead>
+            <tbody>
+                @foreach (var b in Model.Bookings)
+                {
+                    var (text, css) = Labels.BookingStatus(b.Status);
+                    var carName = b.CarMake is null ? $"Bil #{b.CarId}" : $"{b.CarMake} {b.CarModel}";
+                    <tr>
+                        <td>@b.Id</td>
+                        <td class="car-cell">
+                            <img src="@Labels.CarPhoto(b.CarMake ?? "", b.CarModel ?? "")" onerror="carImgFallback(this)" data-fallback="@Labels.CarFallbacks(b.CarType)" alt="" class="thumb" />
+                            <div>@carName<br /><span class="muted">@Labels.CarType(b.CarType)</span></div>
+                        </td>
+                        <td>@b.StartDate.ToLocalTime().ToString("dd-MM-yyyy") – @b.EndDate.ToLocalTime().ToString("dd-MM-yyyy")
+                            @if (b.DurationInDays > 0)
+                            {
+                                <br /><span class="muted">@b.DurationInDays dage</span>
+                            }
+                        </td>
+                        <td>@b.PickupLocation</td>
+                        <td>@Labels.Kr2(b.TotalPrice)
+                            @if (b.CancellationFee is > 0)
+                            {
+                                <br /><span class="muted">Gebyr: @Labels.Kr2(b.CancellationFee.Value)</span>
+                            }
+                        </td>
+                        <td>
+                            <span class="status @css">@text</span>
+                            @if (b.FailureReason is not null)
+                            {
+                                <br /><span class="muted">@b.FailureReason</span>
+                            }
+                            @if (b.RefundRequired)
+                            {
+                                <br /><span class="muted">Pengene betales tilbage</span>
+                            }
+                        </td>
+                        <td class="actions">
+                            @if (b.Status == BookingStatus.Pending)
+                            {
+                                <a class="btn btn-primary btn-small" asp-page="/Payment/Index" asp-route-bookingId="@b.Id" asp-route-amount="@b.TotalPrice.ToString(System.Globalization.CultureInfo.InvariantCulture)">Betal</a>
+                            }
+                            else
+                            {
+                                <a class="btn btn-link btn-small" asp-page="/Payment/Index" asp-route-bookingId="@b.Id">Betaling</a>
+                            }
+                            @if (CarRental.Web.Pages.Bookings.IndexModel.CanCancel(b.Status))
+                            {
+                                <form method="post" asp-page-handler="Cancel" asp-route-bookingId="@b.Id" class="inline"
+                                      onsubmit="return confirm('Vil du annullere booking @b.Id?');">
+                                    <button type="submit" class="btn btn-danger btn-small">Annuller</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
             </tbody>
         </table>
-    }
-</div>
+    </div>
+}

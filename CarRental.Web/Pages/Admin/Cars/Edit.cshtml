@@ -1,0 +1,34 @@
+@page
+@model CarRental.Web.Pages.Admin.Cars.EditModel
+@{
+    ViewData["Title"] = "Ret bil";
+}
+
+<div class="auth-box card">
+    <h1>Ret bil #@Model.Input.Id</h1>
+
+    @if (Model.Error is not null)
+    {
+        <div class="alert alert-error">@Model.Error</div>
+    }
+
+    <form method="post">
+        <input type="hidden" asp-for="Input.Id" />
+        <partial name="_CarFields" model="Model.Input" />
+
+        <div class="field">
+            <label asp-for="Input.Status">Status</label>
+            <select asp-for="Input.Status">
+                @foreach (var s in Enum.GetValues<CarStatus>())
+                {
+                    <option value="@((int)s)" selected="@(s == Model.Input.Status)">@Labels.CarStatus(s)</option>
+                }
+            </select>
+        </div>
+
+        <div class="button-row">
+            <button type="submit" class="btn btn-primary">Gem</button>
+            <a class="btn btn-link" asp-page="/Admin/Cars/Index">Tilbage</a>
+        </div>
+    </form>
+</div>

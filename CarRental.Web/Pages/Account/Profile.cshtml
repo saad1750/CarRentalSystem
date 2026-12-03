@@ -1,0 +1,41 @@
+@page
+@model ProfileModel
+@using System.Security.Claims
+@{
+    ViewData["Title"] = "Min profil";
+}
+
+<section class="hero">
+    <h1>Min profil</h1>
+</section>
+
+@if (Model.Error is not null)
+{
+    <div class="alert alert-error">@Model.Error</div>
+}
+
+<div class="card">
+    <dl class="receipt">
+        <dt>Navn</dt><dd>@User.Identity?.Name</dd>
+        <dt>Email</dt><dd>@User.FindFirst(ClaimTypes.Email)?.Value</dd>
+        <dt>Rolle</dt><dd><span class="role-badge">@Model.Role</span></dd>
+
+        @if (Model.Customer is { } c)
+        {
+            <dt>Fødselsdato</dt><dd>@c.DateOfBirth.ToString("dd-MM-yyyy") (@c.Age år)</dd>
+            <dt>Kørekort</dt><dd>@c.DriversLicenceNumber</dd>
+            <dt>Kørekort udløber</dt><dd>@c.DriversLicenceExpiry.ToString("dd-MM-yyyy")</dd>
+            <dt>Må leje bil</dt>
+            <dd>
+                @if (c.IsEligibleToRent)
+                {
+                    <span class="status status-ok">Ja</span>
+                }
+                else
+                {
+                    <span class="status status-error">Nej – kræver 21+ år og gyldigt kørekort</span>
+                }
+            </dd>
+        }
+    </dl>
+</div>

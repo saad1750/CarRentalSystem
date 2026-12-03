@@ -8,14 +8,17 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 namespace CarRental.Web.Pages.Bookings;
 
 // Opret booking (REST til Booking Service). Efter oprettelse sendes kunden til betalingssiden.
-[Authorize]
+// Booking Service tjekker selv alder/kørekort (User Service) og reserverer bilen (Car Service).
+[Authorize(Roles = "Customer")]
 public class CreateModel : PageModel
 {
     private readonly BookingApiClient _bookings;
+    private readonly CarApiClient _cars;
 
-    public CreateModel(BookingApiClient bookings)
+    public CreateModel(BookingApiClient bookings, CarApiClient cars)
     {
         _bookings = bookings;
+        _cars = cars;
     }
 
     public class InputModel
@@ -29,9 +32,10 @@ public class CreateModel : PageModel
     }
 
     [BindProperty] public InputModel Input { get; set; } = new();
+    public CarInfo? Car { get; private set; }
     public string? Error { get; private set; }
 
-    public void OnGet(int carId)
+    public async Task OnGetAsync(int carId, CancellationToken ct)
     {
         Input = new InputModel
         {
@@ -40,10 +44,15 @@ public class CreateModel : PageModel
             EndDate = DateTime.Today.AddDays(10),
             IdempotencyKey = Guid.NewGuid().ToString()
         };
+        await LoadCarAsync(ct);
     }
 
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {
+        await LoadCarAsync(ct);
+
+        if (Input.StartDate.Date < DateTime.Today)
+            ModelState.AddModelError("Input.StartDate", "Startdatoen kan ikke ligge i fortiden.");
         if (Input.EndDate <= Input.StartDate)
             ModelState.AddModelError("Input.EndDate", "Slutdato skal være efter startdato.");
         if (!ModelState.IsValid)
@@ -65,5 +74,12 @@ public class CreateModel : PageModel
 
         // Saga: bookingen er "Pending", indtil betalingen er gennemført.
         return RedirectToPage("/Payment/Index", new { bookingId = result.Booking.Id, amount = result.Booking.TotalPrice });
+    }
+
+    // Bilens oplysninger til venstre på siden (REST: GET /api/v1/cars/{id}).
+    private async Task LoadCarAsync(CancellationToken ct)
+    {
+        var result = await _cars.GetByIdAsync(Input.CarId, ct);
+        Car = result.Value;
     }
 }

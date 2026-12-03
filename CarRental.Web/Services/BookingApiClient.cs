@@ -15,6 +15,7 @@ public enum BookingStatus
     Failed = 6
 }
 
+// De sidste felter (CarType, RefundRequired, DurationInDays) bruges til billeder og personale-siden.
 public record BookingInfo(
     int Id,
     int CarId,
@@ -26,7 +27,10 @@ public record BookingInfo(
     string? PickupLocation,
     BookingStatus Status,
     decimal? CancellationFee,
-    string? FailureReason);
+    string? FailureReason,
+    CarType CarType = CarType.Economy,
+    bool RefundRequired = false,
+    int DurationInDays = 0);
 
 public record BookingCallResult(BookingInfo? Booking, string? Error);
 
@@ -61,15 +65,28 @@ public class BookingApiClient
         return await ReadAsync(response, ct);
     }
 
-    public async Task<BookingCallResult> CancelAsync(int bookingId, CancellationToken ct = default)
-    {
-        using var response = await _http.PostAsync($"api/v1/bookings/{bookingId}/cancel", content: null, ct);
-        return await ReadAsync(response, ct);
-    }
+    public Task<BookingCallResult> CancelAsync(int bookingId, CancellationToken ct = default) =>
+        PostActionAsync(bookingId, "cancel", ct);
+
+    // Kun personale (Admin/Employee):
+    public Task<BookingCallResult> ConfirmAsync(int bookingId, CancellationToken ct = default) =>
+        PostActionAsync(bookingId, "confirm", ct);
+
+    public Task<BookingCallResult> PickupAsync(int bookingId, CancellationToken ct = default) =>
+        PostActionAsync(bookingId, "pickup", ct);
+
+    public Task<BookingCallResult> ReturnAsync(int bookingId, CancellationToken ct = default) =>
+        PostActionAsync(bookingId, "return", ct);
 
     public async Task<List<BookingInfo>> GetHistoryAsync(int customerId, CancellationToken ct = default)
     {
         return await _http.GetFromJsonAsync<List<BookingInfo>>($"api/v1/bookings/history/{customerId}", ct) ?? new();
+    }
+
+    private async Task<BookingCallResult> PostActionAsync(int bookingId, string action, CancellationToken ct)
+    {
+        using var response = await _http.PostAsync($"api/v1/bookings/{bookingId}/{action}", content: null, ct);
+        return await ReadAsync(response, ct);
     }
 
     private static async Task<BookingCallResult> ReadAsync(HttpResponseMessage response, CancellationToken ct)
