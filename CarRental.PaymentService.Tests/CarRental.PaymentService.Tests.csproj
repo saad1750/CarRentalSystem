@@ -14,6 +14,10 @@
     <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
     <!-- Database i hukommelsen, så testene ikke kræver PostgreSQL -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="8.0.11" />
+    <!-- Integrationstests: rigtig PostgreSQL og RabbitMQ i Docker (Testcontainers), og hele servicen startet i testen -->
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="8.0.11" />
+    <PackageReference Include="Testcontainers.PostgreSql" Version="3.10.0" />
+    <PackageReference Include="Testcontainers.RabbitMq" Version="3.10.0" />
   </ItemGroup>
 
   <ItemGroup>

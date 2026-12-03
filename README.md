@@ -62,6 +62,8 @@ after cloning.
 | CarRental.NotificationService | 5004 | No — by design |
 | CarRental.PaymentService | 5005 | Yes — PostgreSQL `paymentdb` |
 | CarRental.Shared | — (NuGet package, not a runnable service) | — |
+| CarRental.ApiGateway | 5010 (HTTP 6010) | No — YARP reverse proxy, single entry point for `/api/*` |
+| CarRental.Web | 5020 (HTTP 6020) | No — Razor Pages frontend, talks only to the gateway |
 
 Each service is its own ASP.NET Core Web API project so they can run and be deployed independently. Swagger is enabled in Development at `/swagger` on each service's port.
 
@@ -88,6 +90,15 @@ Asynchronous messaging via RabbitMQ (topic exchange `carrental.events`, see `DOC
 
 Payment no longer knows Booking's address, and Booking no longer knows Notification's — they only share event contracts in `CarRental.Shared` (`Events/`, `Messaging/MessagingTopology.cs`). If Notification is down, messages wait in its queue; messages that fail processing go to the `carrental.dead-letter` queue.
 
+## Authentication (JWT + roles + Google)
+
+- **Login:** `POST /api/auth/login` (User Service) returns `{ token, expiresAt, user }`. The token is a JWT (HMAC-SHA256) with claims `sub` (user id), `email`, `name` and `role` (`Customer` / `Admin` / `Employee`). Issued by `Auth/JwtTokenService.cs`.
+- **Passwords:** BCrypt (`UserService.HashPassword`). Old SHA256 hashes from the first version still work and are upgraded to BCrypt on first login, so existing databases don't need a reset.
+- **Google login (OpenID Connect):** the frontend runs the authorization code flow with Google, then sends Google's ID token to `POST /api/auth/google`. User Service validates it (`Auth/GoogleTokenValidator.cs`), finds or creates the customer by email, and returns our own JWT — the rest of the system only ever sees our token. New Google customers have no birth date/licence yet, so they're not eligible to rent until their profile is filled in.
+- **API Gateway (YARP):** routes `/api/auth|user|car|booking|payment/*` to the services. It validates the JWT (same `Jwt:Issuer/Audience/Key` as User Service) and requires login on `user`, `booking` and `payment` routes. Internal endpoints (`/api/user/{id}/eligibility`, `/api/car/{id}/reserve|release`) return 404 through the gateway — Booking Service calls them directly.
+- **Frontend:** cookie login. The cookie carries the JWT; use `BearerTokenHandler` on new `HttpClient`s so calls to the gateway include `Authorization: Bearer …` (see `CarRental.Web/Program.cs`).
+- **Config:** `JWT_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` in `.env` (see `.env.example`). When running from Rider, set Google secrets with `dotnet user-secrets` — never commit them.
+
 ## Requirement → code map
 
 - Age 21+ / valid licence → `Customer.IsEligibleToRent` (UserService), checked via `IUserServiceClient` before booking
@@ -108,5 +119,5 @@ Payment no longer knows Booking's address, and Booking no longer knows Notificat
 
 1. ~~Add EF Core + a database per service~~ (done — PostgreSQL; switch `EnsureCreated` to EF Core Migrations before deployment)
 2. ~~Replace the `TEMPORARY` REST calls between Booking/Payment/Notification with real messaging~~ (done — RabbitMQ)
-3. Add authentication (JWT) to `AuthController`
-4. Add a frontend project talking to these APIs over REST/GraphQL
+3. ~~Add authentication (JWT) to `AuthController`~~ (done — JWT + roles + Google login)
+4. ~~Add a frontend project talking to these APIs~~ (skeleton done — `CarRental.Web` via `CarRental.ApiGateway`; add pages for cars/bookings)

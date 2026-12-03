@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+using CarRental.UserService.Auth;
 using CarRental.UserService.Data;
 using CarRental.UserService.Models;
 using Microsoft.EntityFrameworkCore;
@@ -9,6 +12,7 @@ namespace CarRental.UserService.Tests;
 public class UserServiceTests
 {
     private UserSvc _sut = null!;
+    private UserDbContext _db = null!;
 
     // Tæller, så hver test får sin egen database i hukommelsen.
     private static int _dbCounter;
@@ -20,7 +24,8 @@ public class UserServiceTests
             .UseInMemoryDatabase($"user-test-{Interlocked.Increment(ref _dbCounter)}")
             .Options;
 
-        _sut = new UserSvc(new UserDbContext(options));
+        _db = new UserDbContext(options);
+        _sut = new UserSvc(_db);
     }
 
     private static Customer NewCustomer(string email, DateTime dateOfBirth, DateTime licenceExpiry, string licence = "DK-12345678") => new()
@@ -74,6 +79,69 @@ public class UserServiceTests
         var user = await _sut.LoginAsync("anna@test.dk", "forkert");
 
         Assert.That(user, Is.Null);
+    }
+
+    [Test]
+    public async Task Register_StoresBcryptHash()
+    {
+        var result = await _sut.RegisterCustomerAsync(NewCustomer("anna@test.dk", new DateTime(1995, 1, 1), DateTime.UtcNow.AddYears(5)), "Secret123!");
+
+        Assert.That(result!.PasswordHash, Does.StartWith("$2"));
+    }
+
+    [Test]
+    public async Task Login_EmailIsCaseInsensitive()
+    {
+        await _sut.RegisterCustomerAsync(NewCustomer("Anna@Test.dk", new DateTime(1995, 1, 1), DateTime.UtcNow.AddYears(5)), "Hemmelig1!");
+
+        var user = await _sut.LoginAsync("  anna@TEST.dk ", "Hemmelig1!");
+
+        Assert.That(user, Is.Not.Null);
+    }
+
+    [Test]
+    public async Task Login_LegacySha256Hash_WorksAndIsUpgradedToBcrypt()
+    {
+        var legacyHash = Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes("Test123!")));
+        var customer = NewCustomer("gammel@test.dk", new DateTime(1990, 1, 1), DateTime.UtcNow.AddYears(5));
+        customer.PasswordHash = legacyHash;
+        _db.Customers.Add(customer);
+        await _db.SaveChangesAsync();
+
+        var user = await _sut.LoginAsync("gammel@test.dk", "Test123!");
+
+        Assert.That(user, Is.Not.Null);
+        Assert.That(user!.PasswordHash, Does.StartWith("$2"));
+    }
+
+    [Test]
+    public void VerifyPassword_EmptyHash_ReturnsFalse()
+    {
+        Assert.That(UserSvc.VerifyPassword("hvadsomhelst", "", out _), Is.False);
+    }
+
+    // ---------- Google-login ----------
+
+    [Test]
+    public async Task Google_NewEmail_CreatesCustomerWithoutPassword()
+    {
+        var user = await _sut.GetOrCreateGoogleUserAsync(new GoogleUserInfo("g-123", "ny@gmail.com", "Ny Bruger"));
+
+        Assert.That(user, Is.InstanceOf<Customer>());
+        Assert.That(user.Id, Is.GreaterThan(0));
+        Assert.That(user.PasswordHash, Is.Empty);
+        // Kan ikke logge ind med kodeord, kun via Google
+        Assert.That(await _sut.LoginAsync("ny@gmail.com", ""), Is.Null);
+    }
+
+    [Test]
+    public async Task Google_ExistingEmail_ReturnsSameUser()
+    {
+        var existing = await _sut.RegisterCustomerAsync(NewCustomer("anna@test.dk", new DateTime(1995, 1, 1), DateTime.UtcNow.AddYears(5)), "pw");
+
+        var user = await _sut.GetOrCreateGoogleUserAsync(new GoogleUserInfo("g-1", "ANNA@test.dk", "Anna"));
+
+        Assert.That(user.Id, Is.EqualTo(existing!.Id));
     }
 
     // ---------- Eligibility: 21+ og gyldigt kørekort ----------

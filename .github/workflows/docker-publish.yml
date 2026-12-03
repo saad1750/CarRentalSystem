@@ -150,6 +150,10 @@ jobs:
             project: CarRental.PaymentService
           - name: notification-service
             project: CarRental.NotificationService
+          - name: api-gateway
+            project: CarRental.ApiGateway
+          - name: web
+            project: CarRental.Web
 
     steps:
       - uses: actions/checkout@v4

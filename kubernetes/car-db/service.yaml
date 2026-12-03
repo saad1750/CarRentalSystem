@@ -1,0 +1,8 @@
+# Intern service (ClusterIP): kun car-service skal kunne nå databasen.
+apiVersion: v1
+kind: Service
+metadata:
+  name: car-db
+spec:
+  selector: { app: car-db }
+  ports: [{ port: 5432, targetPort: 5432 }]

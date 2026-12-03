@@ -1,0 +1,8 @@
+# Intern service (ClusterIP): kun payment-service skal kunne nå databasen.
+apiVersion: v1
+kind: Service
+metadata:
+  name: payment-db
+spec:
+  selector: { app: payment-db }
+  ports: [{ port: 5432, targetPort: 5432 }]

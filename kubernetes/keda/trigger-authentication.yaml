@@ -1,0 +1,8 @@
+# KEDA's adgang til RabbitMQ, så den kan måle køernes længde.
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: rabbitmq-auth
+spec:
+  secretTargetRef:
+    - { parameter: host, name: carrental-secrets, key: RABBITMQ_URL }

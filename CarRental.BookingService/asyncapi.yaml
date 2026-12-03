@@ -1,0 +1,415 @@
+asyncapi: 3.0.0
+
+info:
+  title: CarRentalSystem events
+  version: 1.0.0
+  description: |
+    All asynchronous events in CarRentalSystem.
+
+    All events are published to one RabbitMQ topic exchange, `carrental.events`.
+    The routing key is the event name. Each service that wants an event declares its own
+    durable queue and binds it to the routing keys it needs, so a new subscriber never
+    requires a change in the publisher.
+
+    **Delivery**
+    - Messages are JSON (camelCase), persistent (delivery mode 2) and published with
+      publisher confirms.
+    - Delivery is *at least once*: consumers acknowledge manually after handling a message,
+      so the same message can arrive more than once and in a different order. All consumers
+      are therefore idempotent, and Booking Service handles payment events commutatively.
+    - A message that fails in a consumer is rejected without requeue and goes to the
+      dead-letter exchange `carrental.events.dlx` and the queue `carrental.dead-letter`.
+
+    **Booking saga** (Booking Service is the orchestrator):
+    reserve car (REST to Car Service) → payment (`payment.succeeded` / `payment.failed`)
+    → confirm (`booking.confirmed` to Notification Service).
+  contact:
+    name: CarRentalSystem team
+    url: https://github.com/saad1750/CarRentalSystem
+  tags:
+    - name: booking-service
+      description: Orchestrates the booking saga. Publishes booking.confirmed, consumes payment.*.
+    - name: payment-service
+      description: Processes payments. Publishes payment.succeeded and payment.failed.
+    - name: notification-service
+      description: Sends confirmations to customers. Consumes booking.confirmed.
+
+defaultContentType: application/json
+
+servers:
+  docker:
+    host: rabbitmq:5672
+    protocol: amqp
+    protocolVersion: 0.9.1
+    description: RabbitMQ inside the Docker Compose network (carrental-net). Used by the services.
+  local:
+    host: localhost:5672
+    protocol: amqp
+    protocolVersion: 0.9.1
+    description: The same broker from the host machine. Management UI on http://localhost:15672.
+
+channels:
+  bookingConfirmed:
+    address: booking.confirmed
+    title: booking.confirmed
+    description: A booking has been paid and confirmed.
+    messages:
+      bookingConfirmed:
+        $ref: '#/components/messages/BookingConfirmed'
+    bindings:
+      $ref: '#/components/channelBindings/eventsExchange'
+
+  paymentSucceeded:
+    address: payment.succeeded
+    title: payment.succeeded
+    description: A payment for a booking went through.
+    messages:
+      paymentSucceeded:
+        $ref: '#/components/messages/PaymentSucceeded'
+    bindings:
+      $ref: '#/components/channelBindings/eventsExchange'
+
+  paymentFailed:
+    address: payment.failed
+    title: payment.failed
+    description: A payment for a booking was declined.
+    messages:
+      paymentFailed:
+        $ref: '#/components/messages/PaymentFailed'
+    bindings:
+      $ref: '#/components/channelBindings/eventsExchange'
+
+  bookingServicePaymentEvents:
+    address: booking-service.payment-events
+    title: Queue booking-service.payment-events
+    description: |
+      Booking Service' queue. Bound to `carrental.events` with the routing keys
+      `payment.succeeded` and `payment.failed`. Dead-letters to `carrental.events.dlx`.
+    messages:
+      paymentSucceeded:
+        $ref: '#/components/messages/PaymentSucceeded'
+      paymentFailed:
+        $ref: '#/components/messages/PaymentFailed'
+    bindings:
+      amqp:
+        is: queue
+        queue:
+          name: booking-service.payment-events
+          durable: true
+          exclusive: false
+          autoDelete: false
+          vhost: /
+        bindingVersion: 0.3.0
+
+  notificationServiceBookingConfirmed:
+    address: notification-service.booking-confirmed
+    title: Queue notification-service.booking-confirmed
+    description: |
+      Notification Service' queue. Bound to `carrental.events` with the routing key
+      `booking.confirmed`. Dead-letters to `carrental.events.dlx`.
+    messages:
+      bookingConfirmed:
+        $ref: '#/components/messages/BookingConfirmed'
+    bindings:
+      amqp:
+        is: queue
+        queue:
+          name: notification-service.booking-confirmed
+          durable: true
+          exclusive: false
+          autoDelete: false
+          vhost: /
+        bindingVersion: 0.3.0
+
+  deadLetter:
+    address: carrental.dead-letter
+    title: Queue carrental.dead-letter
+    description: |
+      Messages that a consumer could not handle. Bound to the fanout exchange
+      `carrental.events.dlx`. Nothing consumes this queue automatically; it is inspected
+      in the RabbitMQ management UI.
+    messages:
+      bookingConfirmed:
+        $ref: '#/components/messages/BookingConfirmed'
+      paymentSucceeded:
+        $ref: '#/components/messages/PaymentSucceeded'
+      paymentFailed:
+        $ref: '#/components/messages/PaymentFailed'
+    bindings:
+      amqp:
+        is: queue
+        queue:
+          name: carrental.dead-letter
+          durable: true
+          exclusive: false
+          autoDelete: false
+          vhost: /
+        bindingVersion: 0.3.0
+
+operations:
+  # ---------- booking.confirmed ----------
+  publishBookingConfirmed:
+    action: send
+    channel:
+      $ref: '#/channels/bookingConfirmed'
+    title: Booking Service publishes booking.confirmed
+    summary: Sent once, when a booking becomes Confirmed after a successful payment.
+    description: |
+      Sent only the first time a booking becomes Confirmed, so the customer gets one
+      confirmation even if payment.succeeded arrives more than once.
+    tags:
+      - name: booking-service
+    bindings:
+      $ref: '#/components/operationBindings/persistentPublish'
+    messages:
+      - $ref: '#/channels/bookingConfirmed/messages/bookingConfirmed'
+
+  receiveBookingConfirmed:
+    action: receive
+    channel:
+      $ref: '#/channels/notificationServiceBookingConfirmed'
+    title: Notification Service consumes booking.confirmed
+    summary: Sends the booking confirmation to the customer.
+    description: |
+      Looks up the customer's e-mail in User Service and sends the confirmation.
+      A failed send never affects the booking; the message is dead-lettered instead.
+    tags:
+      - name: notification-service
+    bindings:
+      $ref: '#/components/operationBindings/manualAck'
+    messages:
+      - $ref: '#/channels/notificationServiceBookingConfirmed/messages/bookingConfirmed'
+
+  # ---------- payment.succeeded ----------
+  publishPaymentSucceeded:
+    action: send
+    channel:
+      $ref: '#/channels/paymentSucceeded'
+    title: Payment Service publishes payment.succeeded
+    summary: Sent when a payment for a booking is approved.
+    tags:
+      - name: payment-service
+    bindings:
+      $ref: '#/components/operationBindings/persistentPublish'
+    messages:
+      - $ref: '#/channels/paymentSucceeded/messages/paymentSucceeded'
+
+  receivePaymentSucceeded:
+    action: receive
+    channel:
+      $ref: '#/channels/bookingServicePaymentEvents'
+    title: Booking Service consumes payment.succeeded
+    summary: Confirms the booking (saga step 3).
+    description: |
+      Commutative handler. A received payment always wins over a failed payment, so the
+      result is the same whatever order payment.succeeded and payment.failed arrive in:
+      - Pending → Confirmed, and booking.confirmed is published.
+      - Failed (payment.failed or payment timeout came first) → Confirmed if the car can be
+        kept or reserved again; otherwise the booking stays Failed with `refundRequired: true`.
+      - Cancelled → stays cancelled with `refundRequired: true`.
+      - Confirmed, PickedUp, Completed → nothing changes.
+      Each event (paymentId + type) is handled once; it is stored in the table
+      `processed_payment_events` in the same transaction as the booking change.
+    tags:
+      - name: booking-service
+    bindings:
+      $ref: '#/components/operationBindings/manualAck'
+    messages:
+      - $ref: '#/channels/bookingServicePaymentEvents/messages/paymentSucceeded'
+
+  # ---------- payment.failed ----------
+  publishPaymentFailed:
+    action: send
+    channel:
+      $ref: '#/channels/paymentFailed'
+    title: Payment Service publishes payment.failed
+    summary: Sent when a payment for a booking is declined.
+    tags:
+      - name: payment-service
+    bindings:
+      $ref: '#/components/operationBindings/persistentPublish'
+    messages:
+      - $ref: '#/channels/paymentFailed/messages/paymentFailed'
+
+  receivePaymentFailed:
+    action: receive
+    channel:
+      $ref: '#/channels/bookingServicePaymentEvents'
+    title: Booking Service consumes payment.failed
+    summary: Compensates the booking saga.
+    description: |
+      Compensating action: a Pending booking becomes Failed with
+      `failureReason: "Payment failed: <reason>"`, and the car is released in Car Service.
+      If Car Service cannot be reached, the release is retried by BookingSagaWorker.
+      Ignored if the payment has already been received or the booking is no longer Pending,
+      and each event (paymentId + type) is handled once.
+    tags:
+      - name: booking-service
+    bindings:
+      $ref: '#/components/operationBindings/manualAck'
+    messages:
+      - $ref: '#/channels/bookingServicePaymentEvents/messages/paymentFailed'
+
+components:
+  messages:
+    BookingConfirmed:
+      name: BookingConfirmedEvent
+      title: Booking confirmed
+      summary: A booking has been paid and confirmed.
+      contentType: application/json
+      traits:
+        - $ref: '#/components/messageTraits/amqpProperties'
+      bindings:
+        amqp:
+          messageType: BookingConfirmedEvent
+          bindingVersion: 0.3.0
+      payload:
+        $ref: '#/components/schemas/BookingConfirmedEvent'
+      examples:
+        - name: confirmed
+          summary: Booking 11, BMW 5 Series for 2 days.
+          payload:
+            bookingId: 11
+            customerId: 1
+            customerEmail: ''
+            carId: 7
+            startDate: '2027-01-10T10:00:00'
+            endDate: '2027-01-12T10:00:00'
+            totalPrice: 2198
+
+    PaymentSucceeded:
+      name: PaymentSucceededEvent
+      title: Payment succeeded
+      summary: A payment for a booking went through.
+      contentType: application/json
+      traits:
+        - $ref: '#/components/messageTraits/amqpProperties'
+      bindings:
+        amqp:
+          messageType: PaymentSucceededEvent
+          bindingVersion: 0.3.0
+      payload:
+        $ref: '#/components/schemas/PaymentSucceededEvent'
+      examples:
+        - name: succeeded
+          payload:
+            bookingId: 9
+            paymentId: 11
+            amount: 249
+
+    PaymentFailed:
+      name: PaymentFailedEvent
+      title: Payment failed
+      summary: A payment for a booking was declined.
+      contentType: application/json
+      traits:
+        - $ref: '#/components/messageTraits/amqpProperties'
+      bindings:
+        amqp:
+          messageType: PaymentFailedEvent
+          bindingVersion: 0.3.0
+      payload:
+        $ref: '#/components/schemas/PaymentFailedEvent'
+      examples:
+        - name: declined
+          payload:
+            bookingId: 9
+            paymentId: 9
+            reason: Card declined
+
+  schemas:
+    BookingConfirmedEvent:
+      type: object
+      description: Defined in CarRental.Shared/Events/BookingConfirmedEvent.cs.
+      required: [bookingId, customerId, customerEmail, carId, startDate, endDate, totalPrice]
+      properties:
+        bookingId:
+          type: integer
+          format: int32
+          description: Id of the booking in Booking Service.
+        customerId:
+          type: integer
+          format: int32
+          description: Id of the customer in User Service.
+        customerEmail:
+          type: string
+          description: Always empty. Notification Service looks the e-mail up in User Service.
+        carId:
+          type: integer
+          format: int32
+          description: Id of the car in Car Service.
+        startDate:
+          type: string
+          description: Pickup time, local time at the rental location, without time zone (e.g. 2027-01-10T10:00:00).
+        endDate:
+          type: string
+          description: Return time, local time at the rental location, without time zone.
+        totalPrice:
+          type: number
+          description: Total price in DKK, locked on the booking when it was created (snapshot).
+
+    PaymentSucceededEvent:
+      type: object
+      description: Defined in CarRental.Shared/Events/PaymentSucceededEvent.cs.
+      required: [bookingId, paymentId, amount]
+      properties:
+        bookingId:
+          type: integer
+          format: int32
+          description: Id of the booking that was paid.
+        paymentId:
+          type: integer
+          format: int32
+          description: Id of the payment in Payment Service. Used by Booking Service to handle each event once.
+        amount:
+          type: number
+          description: Amount paid in DKK.
+
+    PaymentFailedEvent:
+      type: object
+      description: Defined in CarRental.Shared/Events/PaymentFailedEvent.cs.
+      required: [bookingId, paymentId, reason]
+      properties:
+        bookingId:
+          type: integer
+          format: int32
+          description: Id of the booking whose payment failed.
+        paymentId:
+          type: integer
+          format: int32
+          description: Id of the failed payment in Payment Service.
+        reason:
+          type: string
+          description: Why the payment failed, e.g. "Card declined". Stored on the booking as failureReason.
+
+  messageTraits:
+    amqpProperties:
+      description: |
+        AMQP properties set on every message by the publisher:
+        content_type `application/json`, delivery_mode `2` (persistent),
+        message_id (a new GUID per message), type (the event class name) and
+        timestamp (Unix seconds, UTC).
+
+  channelBindings:
+    eventsExchange:
+      amqp:
+        is: routingKey
+        exchange:
+          name: carrental.events
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: 0.3.0
+
+  operationBindings:
+    persistentPublish:
+      amqp:
+        deliveryMode: 2
+        mandatory: false
+        timestamp: true
+        bindingVersion: 0.3.0
+    manualAck:
+      amqp:
+        ack: true
+        bindingVersion: 0.3.0

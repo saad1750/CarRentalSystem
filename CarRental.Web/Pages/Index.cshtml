@@ -1,0 +1,25 @@
+@page
+@model IndexModel
+@{
+    ViewData["Title"] = "Forside";
+}
+
+<section class="hero">
+    <h1>Lej en bil – nemt og hurtigt</h1>
+    <p class="muted">Find en ledig bil, book den og betal online.</p>
+</section>
+
+@if (User.Identity?.IsAuthenticated == true)
+{
+    <div class="card">
+        <h2>Hej, @User.Identity.Name</h2>
+        <p>Du er logget ind som <strong>@Model.Role</strong>.</p>
+    </div>
+}
+else
+{
+    <div class="card">
+        <p>Log ind for at se og booke biler.</p>
+        <a class="btn btn-primary" asp-page="/Account/Login">Log ind</a>
+    </div>
+}

@@ -13,4 +13,11 @@ public class Payment
 
     // Sættes kun ved Failed.
     public string? FailureReason { get; set; }
+
+    // Sendes af klienten i headeren "Idempotency-Key". Samme nøgle = samme betaling.
+    public string? IdempotencyKey { get; set; }
+    
+    // Sættes ved refund.
+    public decimal? RefundedAmount { get; set; }
+    public DateTime? RefundedAt { get; set; }
 }

@@ -23,5 +23,8 @@
          så de andre services kan restore uden en ekstern NuGet-server. -->
     <PackageOutputPath>..\local-nuget-feed</PackageOutputPath>
   </PropertyGroup>
+  <ItemGroup>
+    <Folder Include="Messaging\CarRental.Shared\Messaging\" />
+  </ItemGroup>
 
 </Project>

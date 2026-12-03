@@ -5,7 +5,9 @@ namespace CarRental.BookingService.Services;
 public interface IBookingService
 {
     // Krav: booking af bil for en valgt periode.
-    Task<BookingResult> CreateBookingAsync(int customerId, int carId, DateTime startDate, DateTime endDate);
+    // Med en idempotencyKey giver samme request flere gange kun én booking.
+    Task<BookingResult> CreateBookingAsync(int customerId, int carId, DateTime startDate, DateTime endDate,
+        string? idempotencyKey = null);
 
     // Krav: annullering af booking.
     Task<BookingResult> CancelBookingAsync(int bookingId);
@@ -16,11 +18,19 @@ public interface IBookingService
     // Krav: se booking-historik.
     Task<List<Booking>> GetBookingHistoryAsync(int customerId);
 
-    // Kaldes efter Payment Service bekræfter betaling.
-    Task<BookingResult> ConfirmBookingAsync(int bookingId);
+    // Kaldes når Payment Service melder gennemført betaling (payment.succeeded).
+    // Commutative: giver samme slutresultat uanset rækkefølgen af betalings-events.
+    Task<BookingResult> ConfirmBookingAsync(int bookingId, int? paymentId = null);
 
-    // Kaldes hvis Payment Service melder fejlet betaling.
-    Task HandlePaymentFailedAsync(int bookingId);
+    // Kaldes hvis Payment Service melder fejlet betaling (saga-kompensation).
+    // Commutative: ignoreres, hvis betalingen allerede er modtaget.
+    Task HandlePaymentFailedAsync(int bookingId, string? reason = null, int? paymentId = null);
+
+    // Saga: opgiver ventende bookinger, hvis betalingsfrist er overskredet. Returnerer antal.
+    Task<int> ExpireOverdueBookingsAsync(DateTime now);
+
+    // Saga: prøver igen at frigive biler, hvor Car Service ikke svarede. Returnerer antal frigivet.
+    Task<int> RetryCarReleasesAsync();
 
     // Personale-funktioner.
     Task<BookingResult> ConfirmPickupAsync(int bookingId);
@@ -28,4 +38,6 @@ public interface IBookingService
 }
 
 // Generisk resultat fra alle BookingService-metoder.
-public record BookingResult(bool Success, string? Error, Booking? Booking);
+// IsReplay: bookingen fandtes allerede for denne Idempotency-Key og er bare sendt igen.
+// IsConflict: Idempotency-Key er allerede brugt til en anden request.
+public record BookingResult(bool Success, string? Error, Booking? Booking, bool IsReplay = false, bool IsConflict = false);

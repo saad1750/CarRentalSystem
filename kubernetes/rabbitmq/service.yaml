@@ -1,0 +1,12 @@
+# AMQP (5672) internt i clusteret + management-UI på NodePort, så det kan åbnes fra localhost:
+#   http://localhost:31672  (login fra config/secret.yaml)
+apiVersion: v1
+kind: Service
+metadata:
+  name: rabbitmq
+spec:
+  type: NodePort
+  selector: { app: rabbitmq }
+  ports:
+    - { name: amqp, port: 5672, targetPort: 5672 }
+    - { name: management, port: 15672, targetPort: 15672, nodePort: 31672 }

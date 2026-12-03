@@ -1,0 +1,96 @@
+# CarRental.PaymentService
+
+Håndterer betaling af bookinger og refundering, når en booking annulleres.
+Deltager i booking-sagaen: betalingsresultatet sendes som events, og refund er sagaens kompenserende handling.
+
+| | |
+|---|---|
+| Database | PostgreSQL `paymentdb` (ejes kun af denne service) |
+| REST API | `/api/v1/payments` (Swagger på `/swagger` i Development) |
+| Beskeder | RabbitMQ, exchange `carrental.events` |
+| Autentificering | JWT fra User Service (`[Authorize]` på alle endpoints) |
+| Port | 6005 (docker-compose), 30005 (Kubernetes NodePort) |
+
+## REST API
+
+Alle endpoints kræver `Authorization: Bearer <jwt>` (hent token med `POST /api/auth/login` på User Service).
+Uden gyldigt token svarer servicen `401 Unauthorized`.
+
+| Metode | Route | Beskrivelse |
+|---|---|---|
+| POST | `/api/v1/payments` | Betal en booking. Body: `{ "bookingId": 5, "amount": 1197 }`. Header: `Idempotency-Key` (anbefalet). |
+| GET | `/api/v1/payments/booking/{bookingId}` | Seneste betaling for en booking |
+
+`/api/payment` er en forældet alias, der beholdes, indtil alle klienter bruger `/api/v1/payments`.
+
+Statusværdier (`PaymentStatus`, sendes som tal): `0` Pending, `1` Succeeded, `2` Failed, `3` Refunded.
+
+## Events (RabbitMQ)
+
+| Retning | Routing key | Payload | Hvornår |
+|---|---|---|---|
+| Publicerer | `payment.succeeded` | `{ bookingId, paymentId, amount }` | Betaling godkendt → Booking Service bekræfter bookingen |
+| Publicerer | `payment.failed` | `{ bookingId, paymentId, reason }` | Betaling afvist → Booking Service annullerer og frigiver bilen |
+| Publicerer | `payment.refunded` | `{ bookingId, paymentId, refundedAmount }` | Refund gennemført |
+| Lytter (kø `payment-service.booking-events`) | `booking.cancelled` | `{ bookingId, refundAmount }` | Booking annulleret → refund (saga-kompensation) |
+
+Fejler behandlingen af en besked, sendes den til dead-letter-køen `carrental.dead-letter` i stedet for at gå tabt.
+
+## Mønstre
+
+**Idempotens – to lag**
+1. `Idempotency-Key`: samme request sendt igen (dobbeltklik, retry efter timeout) giver samme betaling tilbage. Unikt index på `IdempotencyKey`.
+2. Pr. booking: en booking kan aldrig have mere end én vellykket betaling. Unikt *filtreret* index på `BookingId WHERE Status = 'Succeeded'` – holder også ved samtidige requests.
+
+**Saga – kompenserende handling**
+Booking → betaling → bekræftelse styres med events (koreografi). Annulleres en betalt booking, refunderer Payment i stedet for en distribueret transaktion. Refund er én atomisk `UPDATE ... WHERE Status = 'Succeeded'`, så to samtidige refunds aldrig begge lykkes.
+
+**Commutative message handlers**
+Rækkefølgen af `booking.cancelled` og betalingen er ligegyldig for slutresultatet:
+- betaling → annullering: betalingen refunderes
+- annullering → betaling: annulleringen huskes i `cancelled_bookings`, og betalingen afvises ("Booking is cancelled.")
+- begge på samme tid: betalingen opdager annulleringen efter den er gemt og refunderer med det samme
+
+## Data
+
+| Tabel | Indhold |
+|---|---|
+| `payments` | Betalinger: beløb, status, idempotency key, refund-beløb og tidspunkter |
+| `cancelled_bookings` | Annullerede bookinger (én række pr. booking) – bruges til commutative håndtering |
+| `__EFMigrationsHistory` | EF Core's versionering af skemaet |
+
+Skemaet versioneres med **EF Core Migrations** (mappen `Migrations/`) og migreres automatisk ved opstart.
+
+Ny ændring i modellen:
+```powershell
+dotnet ef migrations add NavnPåÆndringen --project CarRental.PaymentService
+```
+
+Betalingsgatewayen er simuleret (`SimulateGatewayCall`) – i produktion skiftes den til fx Stripe.
+
+## Kør lokalt
+
+```powershell
+# hele systemet (fra repo-roden)
+docker compose up -d --build
+# Swagger: http://localhost:6005/swagger  (tryk "Authorize" og indsæt en JWT)
+
+# Kubernetes (se kubernetes/README.md)
+kubectl apply -R -f kubernetes
+# Swagger: http://localhost:30005/swagger
+```
+
+Frontend: betalingssiden ligger i `CarRental.Web/Pages/Payment` (http://localhost:30020/Payment).
+
+## Skalering og fejl
+
+- Stateless: kan køre i flere pods. KEDA skalerer på CPU og på længden af køen `payment-service.booking-events` (1–4 pods, se `kubernetes/payment-service/scaledobject.yaml`).
+- Flere pods deler køen (competing consumers). Det er sikkert, fordi handlerne er idempotente og commutative.
+- RabbitMQ nede ved opstart: consumeren prøver igen hvert 5. sekund; servicen crasher ikke.
+- Database ikke klar ved opstart: op til 10 genforsøg (`DatabaseInitializer`).
+
+## Tests
+
+`CarRental.PaymentService.Tests`:
+- `PaymentServiceTests` – unit tests (InMemory-database, fake RabbitMQ): betaling, idempotency key, opslag.
+- `PaymentRefundIntegrationTests` – integrationstests mod rigtig PostgreSQL (Testcontainers, kræver Docker): refund, dobbelt refund, 10 samtidige refunds, commutative rækkefølge, samtidige requests med samme idempotency key. Kører de rigtige migrations.
