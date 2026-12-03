@@ -179,14 +179,6 @@ public class BookingService : IBookingService
     }
 
     // Krav: booking-historik.
-    public Task<List<Booking>> GetBookingHistoryAsync(int customerId)
-    {
-        return _db.Bookings.AsNoTracking()
-            .Where(b => b.CustomerId == customerId)
-            .OrderByDescending(b => b.CreatedAt)
-            .ToListAsync();
-    }
-
     // ---------- Commutative handlers for betalings-events ----------
     // RabbitMQ kan levere events to gange og i forkert rækkefølge, fx payment.failed
     // fra et første betalingsforsøg efter payment.succeeded fra et andet, eller en

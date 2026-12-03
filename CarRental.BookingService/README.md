@@ -10,7 +10,7 @@ payment together.
 - Run the **saga**: a booking waits for payment, is confirmed when `payment.succeeded` arrives, and is
   given up (and the car released) if the payment fails or does not arrive in time
 - Cancellation (free until 48 hours before start, otherwise a 25 % fee), pickup and return
-- Booking history for a customer
+- Booking history for a customer, a single booking, and an overview for staff (the **query side**, see CQRS)
 - Store bookings in its own database (`bookingdb`)
 
 ## REST API (v1)
@@ -19,7 +19,9 @@ payment together.
 |---|---|---|---|
 | POST | `/api/v1/bookings` | Logged in | Create a booking. Body: `{ customerId, carId, startDate, endDate }`. Optional header `Idempotency-Key` |
 | POST | `/api/v1/bookings/{bookingId}/cancel` | Logged in | Cancel a booking |
-| GET | `/api/v1/bookings/history/{customerId}` | Logged in | A customer's bookings |
+| GET | `/api/v1/bookings/{bookingId}` | Logged in | One booking (own bookings only, staff: all) |
+| GET | `/api/v1/bookings/history/{customerId}` | Logged in | A customer's bookings, newest first |
+| GET | `/api/v1/bookings?status=&customerId=&carId=&from=&to=&page=&pageSize=` | Admin, Employee | Overview with filters and pages (max 100 per page) |
 | POST | `/api/v1/bookings/{bookingId}/confirm` | Admin, Employee | Confirm manually (normally done by the saga) |
 | POST | `/api/v1/bookings/{bookingId}/pickup` | Admin, Employee | Register pickup |
 | POST | `/api/v1/bookings/{bookingId}/return` | Admin, Employee | Register return |
@@ -49,12 +51,38 @@ The payment handlers are **idempotent and commutative**: each payment event is s
 `processed_payment_events`, so a duplicate is ignored, and a received payment always wins over a
 failure, whatever order the two events arrive in.
 
+## CQRS
+
+Booking Service separates **commands** (change something) from **queries** (read something):
+
+| | Command side | Query side |
+|---|---|---|
+| Code | `Services/IBookingService`, `Controllers/BookingController` | `Queries/IBookingQueries`, `Controllers/BookingQueriesController` |
+| HTTP | `POST` only | `GET` only |
+| Model | `Models/Booking` (write model, incl. internal saga fields) | `Queries/BookingView` (read model, only what clients need, with calculated fields like `durationInDays`, `refundAmount`, `canBeCancelled`) |
+| Database access | EF Core with change tracking, transactions, idempotency and saga | EF Core `AsNoTracking`, never saves anything |
+
+All endpoints answer with `BookingView`, so internal fields such as `carReleasePending` are not part of the API.
+
+**Why here:** bookings are read far more often than they are changed (history, overview, the
+frontend polling a booking's status while the saga runs), and the read and write needs are different.
+Commands need business rules, idempotency, the saga and events. Queries need filters, paging and a
+client-friendly shape. Keeping them apart keeps the command code small, and the query side can later
+be scaled on its own, for example against a PostgreSQL read replica or with a cache, without touching
+the command side.
+
+**Trade-off:** both sides use the same database, so there is no separate read store to keep in sync
+and no eventual consistency: a query always sees the latest saved command. A separate read database
+(updated from events) would scale further but add delay and complexity that this system does not need.
+
 ## Saga and compensation
 
 `BookingSagaWorker` runs in the background:
 
 1. A booking that is still `Pending` after `Saga:PaymentTimeoutMinutes` is set to `Failed`, and the car is released.
 2. If releasing the car failed because Car Service was down, it tries again until it succeeds.
+3. If `booking.cancelled` could not be published because RabbitMQ was down, it publishes it again
+   until it succeeds (`CancellationEventPending`), so a refund is never lost.
 
 When a customer cancels, the car is released and `booking.cancelled` is published with the amount
 to refund. Payment Service then refunds the payment and publishes `payment.refunded`.
