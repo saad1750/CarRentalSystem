@@ -11,6 +11,8 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.11" />
     <!-- Login: tjekker JWT-tokens udstedt af User Service -->
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="8.0.11" />
+    <!-- GraphQL-server (læse-API'et i CQRS) -->
+    <PackageReference Include="HotChocolate.AspNetCore" Version="13.9.0" />
     <!-- Kun til "dotnet ef migrations add" (kommer ikke med i det byggede image) -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="8.0.11">
       <PrivateAssets>all</PrivateAssets>
@@ -21,6 +23,11 @@
   <!-- CarRental.Shared hentes som en NuGet-pakke (fra local-nuget-feed, se
        nuget.config i roden) i stedet for en ProjectReference, så denne
        service bygger mod en bestemt version af Shared, ikke kildekoden. -->
+  <!-- Så testprojektet kan unit-teste prompt-bygning og parsing af AI-svar. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="CarRental.CarService.Tests" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="CarRental.Shared" Version="2.0.0" />
   </ItemGroup>

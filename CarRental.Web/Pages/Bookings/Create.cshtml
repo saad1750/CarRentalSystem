@@ -15,6 +15,10 @@
         {
             <div class="car-img car-img-large"><img src="@Labels.CarPhoto(car.Make, car.Model)" onerror="carImgFallback(this)" data-fallback="@Labels.CarFallbacks(car.Type)" alt="" /></div>
             <h2>@car.Make @car.Model</h2>
+            @if (car.Status != CarStatus.Available)
+            {
+                <div class="alert alert-error">Bilen er ikke ledig lige nu (@Labels.CarStatus(car.Status)).</div>
+            }
             <dl class="receipt">
                 <dt>Type</dt><dd>@Labels.CarType(car.Type)</dd>
                 <dt>Pladser</dt><dd>@car.PassengerCapacity</dd>
@@ -24,8 +28,8 @@
         }
         else
         {
-            <h2>Bilen er ikke ledig</h2>
-            <p class="muted">Bilen findes ikke, eller er lige blevet booket af en anden.</p>
+            <h2>Bil #@Model.Input.CarId</h2>
+            <p class="muted">Kunne ikke hente bilens oplysninger.</p>
             <a class="btn btn-link" asp-page="/Cars/Index">Find en anden bil</a>
         }
     </div>
@@ -44,16 +48,16 @@
 
             <div class="field">
                 <label asp-for="Input.StartDate">Afhentning</label>
-                <input asp-for="Input.StartDate" />
+                <input asp-for="Input.StartDate" type="date" />
                 <span asp-validation-for="Input.StartDate" class="field-error"></span>
             </div>
             <div class="field">
                 <label asp-for="Input.EndDate">Aflevering</label>
-                <input asp-for="Input.EndDate" />
+                <input asp-for="Input.EndDate" type="date" />
                 <span asp-validation-for="Input.EndDate" class="field-error"></span>
             </div>
 
-            <button type="submit" class="btn btn-primary btn-block" id="book-button" disabled="@(Model.Car is null)">Book og gå til betaling</button>
+            <button type="submit" class="btn btn-primary btn-block" id="book-button">Book og gå til betaling</button>
         </form>
     </div>
 </div>

@@ -188,3 +188,15 @@ h1, h2, h3 { font-weight: 800; letter-spacing: -.01em; }
 
 /* ---------- Footer ---------- */
 .footer { background: var(--dark); color: #a8a8a8; padding: 22px 0; font-size: .9rem; }
+
+/* Søgefelt med fire felter + AI-anbefaling */
+.search-bar-4 { grid-template-columns: 1.4fr 1fr .8fr .7fr auto; }
+.search-bar-secondary { grid-template-columns: .6fr .8fr 2fr auto; }
+@media (max-width: 760px) { .search-bar-4, .search-bar-secondary { grid-template-columns: 1fr; } }
+.car-reason { margin: 0; padding: 10px 20px; font-size: .9rem; background: #fff3eb; border-top: 1px solid #ffd9bf; }
+.rec-grid { margin-bottom: 28px; }
+
+/* Fra Alis første version (bruges stadig nogle steder) */
+.select { width: 100%; padding: 10px 12px; font: inherit; border: 1px solid #cfcfcf; border-radius: var(--radius); background: #fff; }
+.danger { color: var(--danger); }
+.alert-info { background: #ececec; color: #3d3d3d; }

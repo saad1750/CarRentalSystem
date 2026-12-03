@@ -6,7 +6,7 @@
 
 <section class="hero">
     <h1>Flådestyring</h1>
-    <p class="muted">Tilføj, ret og fjern biler. Listen viser ledige biler – reserverede og udlejede biler vises ikke.</p>
+    <p class="muted">Tilføj, ret og fjern biler. Listen viser hele flåden – også reserverede, udlejede og biler på værksted.</p>
 </section>
 
 @if (Model.Message is not null)
@@ -26,7 +26,7 @@
     <div class="card table-card">
         <h2>Biler (@Model.Cars.Count)</h2>
         <table class="table">
-            <thead><tr><th>#</th><th>Bil</th><th>Type</th><th>Pladser</th><th>Pris/dag</th><th>Lokation</th><th></th></tr></thead>
+            <thead><tr><th>#</th><th>Bil</th><th>Type</th><th>Pladser</th><th>Pris/dag</th><th>Lokation</th><th>Status</th><th></th></tr></thead>
             <tbody>
                 @foreach (var c in Model.Cars)
                 {
@@ -37,6 +37,7 @@
                         <td>@c.PassengerCapacity</td>
                         <td>@Labels.Kr(c.PricePerDay)</td>
                         <td>@c.Location</td>
+                        <td><span class="status @(c.Status == CarStatus.Available ? "status-ok" : c.Status == CarStatus.InMaintenance ? "status-error" : "status-pending")">@Labels.CarStatus(c.Status)</span></td>
                         <td class="actions">
                             <a class="btn btn-link btn-small" asp-page="/Admin/Cars/Edit" asp-route-id="@c.Id">Ret</a>
                             <form method="post" asp-page-handler="Delete" class="inline"

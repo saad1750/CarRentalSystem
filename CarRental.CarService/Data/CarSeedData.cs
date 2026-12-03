@@ -12,7 +12,8 @@ public static class CarSeedData
 
     public static async Task SeedAsync(CarDbContext db)
     {
-        if (await db.Cars.AnyAsync())
+        // IgnoreQueryFilters: også soft-deleted biler tæller, ellers ville seed prøve at genbruge id 1-10.
+        if (await db.Cars.IgnoreQueryFilters().AnyAsync())
             return;
 
         db.Cars.AddRange(

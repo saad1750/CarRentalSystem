@@ -5,41 +5,69 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace CarRental.Web.Pages.Cars;
 
-// Søg biler (lokation og biltype) eller få en anbefaling (passagerer og maks. pris).
-// Åben for alle – man skal først logge ind, når man vil booke.
+// Bilsøgning og AI-anbefaling. Begge går til Car Service via GraphQL (gennem gatewayen).
+// Åben for alle: man skal først logge ind, når man vil booke.
 [AllowAnonymous]
 public class IndexModel : PageModel
 {
-    private readonly CarApiClient _cars;
+    private readonly CarGraphQLClient _cars;
 
-    public IndexModel(CarApiClient cars)
+    public IndexModel(CarGraphQLClient cars)
     {
         _cars = cars;
     }
 
+    // Søgefilter (GET, så søgningen kan bogmærkes).
     [BindProperty(SupportsGet = true)] public string? Location { get; set; }
-    [BindProperty(SupportsGet = true)] public CarType? Type { get; set; }
-    [BindProperty(SupportsGet = true)] public int? Passengers { get; set; }
+    [BindProperty(SupportsGet = true)] public string? Type { get; set; }
     [BindProperty(SupportsGet = true)] public decimal? MaxPrice { get; set; }
+    [BindProperty(SupportsGet = true)] public int? MinPassengers { get; set; }
 
-    public List<CarInfo> Cars { get; private set; } = new();
+    // AI-anbefaling (POST).
+    [BindProperty] public int Passengers { get; set; } = 4;
+    [BindProperty] public decimal RecommendMaxPrice { get; set; } = 800;
+    [BindProperty] public string? Wishes { get; set; }
+
+    public List<CarListingDto> Cars { get; private set; } = new();
+    public CarRecommendationResultDto? Recommendation { get; private set; }
     public string? Error { get; private set; }
-    public bool IsRecommendation { get; private set; }
+
+    public bool IsFiltered => !string.IsNullOrWhiteSpace(Location) || !string.IsNullOrWhiteSpace(Type)
+                              || MaxPrice is not null || MinPassengers is not null;
+
+    public static readonly string[] CarTypes = { "ECONOMY", "COMPACT", "SUV", "LUXURY", "VAN" };
 
     public async Task OnGetAsync(CancellationToken ct)
     {
-        ApiResult<List<CarInfo>> result;
-        if (Passengers is > 0 && MaxPrice is > 0)
+        await SearchAsync(ct);
+    }
+
+    public async Task<IActionResult> OnPostRecommendAsync(CancellationToken ct)
+    {
+        try
         {
-            IsRecommendation = true;
-            result = await _cars.RecommendAsync(Passengers.Value, MaxPrice.Value, ct);
+            Recommendation = await _cars.RecommendAsync(Passengers, RecommendMaxPrice, Wishes, ct);
         }
-        else
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException)
         {
-            result = await _cars.SearchAsync(Location, Type, ct);
+            Error = "Kunne ikke hente anbefalinger lige nu.";
         }
 
-        Cars = result.Value ?? new();
-        Error = result.Error;
+        await SearchAsync(ct);
+        return Page();
     }
+
+    private async Task SearchAsync(CancellationToken ct)
+    {
+        try
+        {
+            Cars = await _cars.SearchAsync(Location, Type, MaxPrice, MinPassengers, ct);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException)
+        {
+            Error ??= "Kunne ikke hente biler lige nu.";
+        }
+    }
+
+    public static string TypeName(string type) => Labels.CarType(type);
 }

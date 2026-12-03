@@ -8,22 +8,13 @@ namespace CarRental.Web.Services;
 // Samme værdier som enums i CarRental.Shared (JSON sendes som tal).
 public enum CarType { Economy, Compact, SUV, Luxury, Van }
 public enum CarStatus { Available, Reserved, RentedOut, InMaintenance }
-public enum BookingStatus { Pending, Confirmed, CancelledFree, CancelledWithFee, PickedUp, Completed, Failed }
 
-// Svar fra Car Service (GET /api/v1/cars/search og /recommendations).
+// Svar fra Car Service (REST: GET /api/v1/cars/{id}; GraphQL: cars(onlyAvailable: false) til flåden).
 public record CarInfo(
     int Id, string Make, string Model, CarType Type, int PassengerCapacity,
     decimal PricePerDay, string Location, CarStatus Status);
 
-// Svar fra Booking Service (POST /api/v1/bookings, GET /api/v1/bookings/history/{id} osv.).
-public record BookingInfo(
-    int Id, int CustomerId, int CarId, DateTime StartDate, DateTime EndDate,
-    decimal PricePerDay, decimal TotalPrice, string CarMake, string CarModel, CarType CarType,
-    string PickupLocation, BookingStatus Status, DateTime CreatedAt, DateTime PaymentDeadline,
-    string? FailureReason, int? PaymentId, DateTime? PaidAt, bool RefundRequired,
-    DateTime? CancelledAt, decimal? CancellationFee, int DurationInDays);
-
-// Svar fra User Service (GET /api/user og /api/user/{id}).
+// Svar fra User Service (GET /api/v1/users og /api/v1/users/{id}).
 public record CustomerInfo(
     int Id, string FullName, string Email, DateTime DateOfBirth, string DriversLicenceNumber,
     DateTime DriversLicenceExpiry, int Age, bool IsEligibleToRent);
@@ -110,6 +101,15 @@ public static class Labels
         Services.BookingStatus.Failed => ("Fejlet", "status-error"),
         _ => (status.ToString(), "status-info")
     };
+
+    // GraphQL sender biltypen som tekst (ECONOMY, COMPACT, ...).
+    public static CarType ParseCarType(string type) =>
+        Enum.TryParse<CarType>(type.Replace("_", ""), ignoreCase: true, out var t) ? t : Services.CarType.Economy;
+
+    public static string CarType(string type) => CarType(ParseCarType(type));
+
+    // Foto ud fra GraphQL's displayName, fx "Toyota RAV4 Hybrid".
+    public static string CarPhoto(string displayName) => CarPhoto(displayName, "");
 
     // Illustration pr. biltype (wwwroot/img/cars/*.svg) – bruges hvis der ikke er et foto.
     public static string CarImage(CarType type) => $"/img/cars/{type.ToString().ToLowerInvariant()}.svg";

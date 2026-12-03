@@ -1,45 +1,105 @@
+using System.Net;
 using System.Net.Http.Json;
 
 namespace CarRental.Web.Services;
 
-// Taler med Booking Service gennem API Gateway (/api/v1/bookings). Alle kald kræver JWT.
-public class BookingApiClient : ApiClientBase
+// Samme værdier som CarRental.Shared.Enums.BookingStatus (JSON sendes som tal).
+public enum BookingStatus
 {
-    public BookingApiClient(HttpClient http) : base(http)
+    Pending = 0,
+    Confirmed = 1,
+    CancelledFree = 2,
+    CancelledWithFee = 3,
+    PickedUp = 4,
+    Completed = 5,
+    Failed = 6
+}
+
+// De sidste felter (CarType, RefundRequired, DurationInDays) bruges til billeder og personale-siden.
+public record BookingInfo(
+    int Id,
+    int CarId,
+    DateTime StartDate,
+    DateTime EndDate,
+    decimal TotalPrice,
+    string? CarMake,
+    string? CarModel,
+    string? PickupLocation,
+    BookingStatus Status,
+    decimal? CancellationFee,
+    string? FailureReason,
+    CarType CarType = CarType.Economy,
+    bool RefundRequired = false,
+    int DurationInDays = 0);
+
+public record BookingCallResult(BookingInfo? Booking, string? Error);
+
+// Taler med Booking Service gennem API Gateway (REST, versioneret: /api/v1/bookings).
+// BearerTokenHandler sætter automatisk brugerens JWT på hvert kald (se Program.cs).
+public class BookingApiClient
+{
+    private readonly HttpClient _http;
+
+    public BookingApiClient(HttpClient http)
     {
+        _http = http;
     }
 
-    // Idempotency-Key: dobbeltklik eller F5 giver den samme booking i stedet for to.
-    public Task<ApiResult<BookingInfo>> CreateAsync(int customerId, int carId, DateTime startDate, DateTime endDate,
+    // Idempotency-Key: samme nøgle (fx dobbeltklik på "Book") giver samme booking tilbage.
+    public async Task<BookingCallResult> CreateAsync(int customerId, int carId, DateTime start, DateTime end,
         string idempotencyKey, CancellationToken ct = default)
     {
-        return SendAsync<BookingInfo>(() =>
+        using var request = new HttpRequestMessage(HttpMethod.Post, "api/v1/bookings")
         {
-            var request = new HttpRequestMessage(HttpMethod.Post, "api/v1/bookings")
+            Content = JsonContent.Create(new
             {
-                Content = JsonContent.Create(new { customerId, carId, startDate, endDate })
-            };
-            request.Headers.Add("Idempotency-Key", idempotencyKey);
-            return Http.SendAsync(request, ct);
-        }, ct);
+                customerId,
+                carId,
+                startDate = DateTime.SpecifyKind(start, DateTimeKind.Utc),
+                endDate = DateTime.SpecifyKind(end, DateTimeKind.Utc)
+            })
+        };
+        request.Headers.Add("Idempotency-Key", idempotencyKey);
+
+        using var response = await _http.SendAsync(request, ct);
+        return await ReadAsync(response, ct);
     }
 
-    public Task<ApiResult<List<BookingInfo>>> GetHistoryAsync(int customerId, CancellationToken ct = default) =>
-        SendAsync<List<BookingInfo>>(() => Http.GetAsync($"api/v1/bookings/history/{customerId}", ct), ct);
-
-    public Task<ApiResult<BookingInfo>> CancelAsync(int bookingId, CancellationToken ct = default) =>
+    public Task<BookingCallResult> CancelAsync(int bookingId, CancellationToken ct = default) =>
         PostActionAsync(bookingId, "cancel", ct);
 
     // Kun personale (Admin/Employee):
-    public Task<ApiResult<BookingInfo>> ConfirmAsync(int bookingId, CancellationToken ct = default) =>
+    public Task<BookingCallResult> ConfirmAsync(int bookingId, CancellationToken ct = default) =>
         PostActionAsync(bookingId, "confirm", ct);
 
-    public Task<ApiResult<BookingInfo>> PickupAsync(int bookingId, CancellationToken ct = default) =>
+    public Task<BookingCallResult> PickupAsync(int bookingId, CancellationToken ct = default) =>
         PostActionAsync(bookingId, "pickup", ct);
 
-    public Task<ApiResult<BookingInfo>> ReturnAsync(int bookingId, CancellationToken ct = default) =>
+    public Task<BookingCallResult> ReturnAsync(int bookingId, CancellationToken ct = default) =>
         PostActionAsync(bookingId, "return", ct);
 
-    private Task<ApiResult<BookingInfo>> PostActionAsync(int bookingId, string action, CancellationToken ct) =>
-        SendAsync<BookingInfo>(() => Http.PostAsync($"api/v1/bookings/{bookingId}/{action}", null, ct), ct);
+    public async Task<List<BookingInfo>> GetHistoryAsync(int customerId, CancellationToken ct = default)
+    {
+        return await _http.GetFromJsonAsync<List<BookingInfo>>($"api/v1/bookings/history/{customerId}", ct) ?? new();
+    }
+
+    private async Task<BookingCallResult> PostActionAsync(int bookingId, string action, CancellationToken ct)
+    {
+        using var response = await _http.PostAsync($"api/v1/bookings/{bookingId}/{action}", content: null, ct);
+        return await ReadAsync(response, ct);
+    }
+
+    private static async Task<BookingCallResult> ReadAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        if (response.IsSuccessStatusCode)
+            return new BookingCallResult(await response.Content.ReadFromJsonAsync<BookingInfo>(cancellationToken: ct), null);
+
+        var text = await response.Content.ReadAsStringAsync(ct);
+        return new BookingCallResult(null, response.StatusCode switch
+        {
+            HttpStatusCode.Unauthorized => "Du skal logge ind igen.",
+            HttpStatusCode.Forbidden => "Du har ikke adgang til denne booking.",
+            _ => string.IsNullOrWhiteSpace(text) ? $"Fejl ({(int)response.StatusCode})." : text.Trim('"')
+        });
+    }
 }

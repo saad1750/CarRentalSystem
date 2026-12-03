@@ -23,11 +23,11 @@ public class EditModel : PageModel
 
     public async Task<IActionResult> OnGetAsync(int id, CancellationToken ct)
     {
-        var result = await _cars.SearchAsync(null, null, ct);
-        var car = result.Value?.FirstOrDefault(c => c.Id == id);
+        var result = await _cars.GetByIdAsync(id, ct);
+        var car = result.Value;
         if (car is null)
         {
-            TempData["ActionError"] = result.Error ?? $"Bil {id} findes ikke eller er ikke ledig.";
+            TempData["ActionError"] = result.Error ?? $"Bil {id} findes ikke.";
             return RedirectToPage("/Admin/Cars/Index");
         }
 

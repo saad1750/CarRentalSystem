@@ -59,7 +59,7 @@ public class BookingFlowSystemTests
         var waitFor = required ? TimeSpan.FromMinutes(2) : TimeSpan.FromSeconds(3);
         var ready = await WaitUntilAsync(async () =>
             await IsUpAsync($"{CarUrl}/api/car/search") &&
-            await IsUpAsync($"{UserUrl}/api/user/1/eligibility") &&
+            await IsUpAsync($"{UserUrl}/api/v1/users/1/eligibility") &&
             await IsUpAsync($"{BookingUrl}/api/v1/bookings/history/1") &&
             await IsUpAsync($"{PaymentUrl}/api/v1/payments/booking/1") &&
             await GetNotificationQueueAsync() is { Consumers: > 0 }, waitFor);
@@ -175,10 +175,10 @@ public class BookingFlowSystemTests
 
     // ---------- helpers ----------
 
-    // POST /api/auth/login hos User Service -> JWT.
+    // POST /api/v1/auth/login hos User Service -> JWT.
     private async Task<string> LoginAsync(string email, string password)
     {
-        var response = await _http.PostAsJsonAsync($"{UserUrl}/api/auth/login", new { email, password }, Json);
+        var response = await _http.PostAsJsonAsync($"{UserUrl}/api/v1/auth/login", new { email, password }, Json);
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), await response.Content.ReadAsStringAsync());
         var login = await response.Content.ReadFromJsonAsync<LoginDto>(Json);
         return login!.Token;

@@ -84,7 +84,7 @@ public class IndexModel : PageModel
     {
         var result = await _cars.DeleteAsync(carId, ct);
         if (result.Ok)
-            Message = $"Bil {carId} er fjernet.";
+            Message = $"Bil {carId} er fjernet (tombstone – historikken bevares).";
         else
             ActionError = result.Error;
 
@@ -93,8 +93,9 @@ public class IndexModel : PageModel
 
     private async Task LoadAsync(CancellationToken ct)
     {
-        var result = await _cars.SearchAsync(null, null, ct);
-        Cars = (result.Value ?? new()).OrderBy(c => c.Id).ToList();
+        // Hele flåden via GraphQL (cars(onlyAvailable: false)), også udlejede og biler på værksted.
+        var result = await _cars.GetAllAsync(ct);
+        Cars = result.Value ?? new();
         Error = result.Error;
     }
 }

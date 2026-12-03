@@ -1,0 +1,35 @@
+# Ollama: lokal sprogmodel (LLM) til Car Service' AI-anbefalinger.
+# postStart henter modellen, hvis den ikke allerede ligger på disken.
+# I produktion ville den køre på en GPU-node og kunne skaleres uafhængigt af car-service.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ollama
+spec:
+  replicas: 1
+  strategy: { type: Recreate }   # én pod ad gangen på samme disk
+  selector: { matchLabels: { app: ollama } }
+  template:
+    metadata: { labels: { app: ollama } }
+    spec:
+      containers:
+        - name: ollama
+          image: ollama/ollama:latest
+          ports: [{ containerPort: 11434 }]
+          env:
+            - { name: OLLAMA_MODEL, value: "llama3.2:1b" }
+          lifecycle:
+            postStart:
+              exec:
+                command: ["sh", "-c", "(sleep 5; ollama pull $OLLAMA_MODEL) >/tmp/pull.log 2>&1 &"]
+          readinessProbe:
+            tcpSocket: { port: 11434 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 250m, memory: 512Mi }
+            limits: { memory: 4Gi }
+          volumeMounts: [{ name: models, mountPath: /root/.ollama }]
+      volumes:
+        - name: models
+          persistentVolumeClaim: { claimName: ollama-pvc }

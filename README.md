@@ -62,8 +62,8 @@ after cloning.
 | CarRental.NotificationService | 5004 | No — by design |
 | CarRental.PaymentService | 5005 | Yes — PostgreSQL `paymentdb` |
 | CarRental.Shared | — (NuGet package, not a runnable service) | — |
-| CarRental.ApiGateway | 5010 (HTTP 6010) | No — YARP reverse proxy, single entry point for `/api/*` |
-| CarRental.Web | 5020 (HTTP 6020) | No — Razor Pages frontend, talks only to the gateway |
+| [CarRental.ApiGateway](CarRental.ApiGateway/README.md) | 5010 (HTTP 6010) | No — YARP reverse proxy, single entry point for `/api/*` and `/graphql` |
+| [CarRental.Web](CarRental.Web/README.md) | 5020 (HTTP 6020) | No — Razor Pages frontend (REST + GraphQL), talks only to the gateway |
 
 Each service is its own ASP.NET Core Web API project so they can run and be deployed independently. Swagger is enabled in Development at `/swagger` on each service's port.
 
@@ -120,4 +120,4 @@ Payment no longer knows Booking's address, and Booking no longer knows Notificat
 1. ~~Add EF Core + a database per service~~ (done — PostgreSQL; switch `EnsureCreated` to EF Core Migrations before deployment)
 2. ~~Replace the `TEMPORARY` REST calls between Booking/Payment/Notification with real messaging~~ (done — RabbitMQ)
 3. ~~Add authentication (JWT) to `AuthController`~~ (done — JWT + roles + Google login)
-4. ~~Add a frontend project talking to these APIs~~ (skeleton done — `CarRental.Web` via `CarRental.ApiGateway`; add pages for cars/bookings)
+4. ~~Add a frontend project talking to these APIs~~ (done — `CarRental.Web`: cars via GraphQL, bookings and payments via REST)

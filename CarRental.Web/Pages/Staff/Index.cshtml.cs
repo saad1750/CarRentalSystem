@@ -39,9 +39,15 @@ public class IndexModel : PageModel
             return;
 
         Selected = Customers.FirstOrDefault(c => c.Id == CustomerId);
-        var history = await _bookings.GetHistoryAsync(CustomerId.Value, ct);
-        Bookings = (history.Value ?? new()).OrderByDescending(b => b.StartDate).ToList();
-        Error ??= history.Error;
+        try
+        {
+            Bookings = (await _bookings.GetHistoryAsync(CustomerId.Value, ct))
+                .OrderByDescending(b => b.StartDate).ToList();
+        }
+        catch (HttpRequestException)
+        {
+            Error ??= "Kunne ikke hente kundens bookinger lige nu.";
+        }
     }
 
     // command: "confirm", "pickup", "return" eller "cancel".
@@ -53,10 +59,10 @@ public class IndexModel : PageModel
             "pickup" => (await _bookings.PickupAsync(bookingId, ct), "registreret som afhentet"),
             "return" => (await _bookings.ReturnAsync(bookingId, ct), "registreret som afleveret"),
             "cancel" => (await _bookings.CancelAsync(bookingId, ct), "annulleret"),
-            _ => (ApiResult<BookingInfo>.Fail("Ukendt handling."), "")
+            _ => (new BookingCallResult(null, "Ukendt handling."), "")
         };
 
-        if (result.Ok)
+        if (result.Booking is not null)
             Message = $"Booking {bookingId} er {done}.";
         else
             ActionError = result.Error;

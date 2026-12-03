@@ -25,4 +25,10 @@ public class Car
     // Styres af databasen, derfor ikke en del af API'et.
     [JsonIgnore]
     public uint Version { get; set; }
+
+    // Tombstone: en bil slettes aldrig fysisk. "Slet" sætter IsDeleted = true, så
+    // gamle bookinger stadig kan pege på bilen (historik/revision). Et globalt
+    // query filter i CarDbContext skjuler slettede biler fra alle almindelige queries.
+    public bool IsDeleted { get; set; }
+    public DateTime? DeletedAt { get; set; }
 }

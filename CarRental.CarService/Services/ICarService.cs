@@ -1,17 +1,21 @@
 using CarRental.CarService.Models;
 using CarRental.Shared.DTOs;
-using CarRental.Shared.Enums;
 
 namespace CarRental.CarService.Services;
 
+// CQRS command-side: alt der ÆNDRER biler går gennem her og skriver til write-modellen
+// (cars-tabellen). Efter hver ændring opdateres read-modellen (car_listings).
+// Læsning/søgning ligger i ReadModel/CarQueryService, AI-anbefaling i Ai/CarRecommendationService.
 public interface ICarService
 {
-    Task<List<Car>> SearchAsync(string? location, CarType? type, DateTime? startDate, DateTime? endDate);
-
     Task<Car> AddCarAsync(Car car);
     Task<Car?> UpdateCarAsync(Car car);
+
+    // Tombstone: markerer bilen som slettet i stedet for at fjerne rækken.
     Task<bool> RemoveCarAsync(int carId);
 
+    // Bruges af Booking Service før reservation. Læser write-modellen (ikke read-modellen),
+    // fordi den skal være 100 % opdateret – read-modellen kan være et øjeblik bagud.
     Task<CarAvailabilityResponseDto> CheckAvailabilityAsync(CarAvailabilityRequestDto request);
 
     // Krav: først-til-mølle ved konkurrerende bookinger, aldrig double booking.
@@ -19,7 +23,4 @@ public interface ICarService
     Task<bool> TryReserveAsync(int carId);
 
     Task ReleaseAsync(int carId);
-
-    // Krav: AI-anbefaling ud fra antal passagerer og prisinterval.
-    Task<List<Car>> GetAiRecommendationsAsync(int passengerCount, decimal maxPricePerDay);
 }

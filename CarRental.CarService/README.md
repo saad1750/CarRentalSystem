@@ -82,3 +82,29 @@ dotnet test CarRental.CarService.Tests
 The tests run against a real PostgreSQL in Docker (Testcontainers), so Docker Desktop must be running.
 They cover search and filtering, recommendations, fleet management, and that only one of ten
 customers can reserve the same car at the same time.
+
+## CQRS, GraphQL, tombstone og AI
+
+```
+           REST /api/v1/cars (commands)            GraphQL /graphql (queries)
+                     │                                       │
+               CarService (write)                    CarQueryService (read)
+                     │                                       │
+          cars  (write model, tombstones) ──projector──▶ car_listings (read model)
+                                                             │
+                                          CarRecommendationService ──▶ Ollama
+```
+
+- **CQRS**: ændringer (opret/ret/slet/reservér/frigiv) går via REST og skriver til `cars`. Søgning læser fra den flade, indekserede read-model `car_listings`, som `CarListingProjector` opdaterer efter hver ændring (idempotent upsert) og genopbygger ved opstart. Søgetrafikken (langt den største) rammer altså en simpel tabel, og forretningsreglerne for reservation ligger kun på write-siden. `availability` læser bevidst write-modellen, fordi den skal være helt opdateret.
+- **Tombstone**: `DELETE` sætter `IsDeleted`/`DeletedAt` i stedet for at slette rækken, så gamle bookinger stadig peger på en gyldig bil. Et globalt EF Core query filter skjuler slettede biler. `GET /api/v1/cars/deleted` (Admin) viser dem.
+- **GraphQL** (`/graphql`, åben): `cars(location, type, maxPricePerDay, minPassengers, onlyAvailable)`, `carById(carId)` og `recommendCars(passengers, maxPricePerDay, wishes)`. Frontenden (`CarRental.Web/Pages/Cars`) bruger GraphQL, booking og betaling bruger REST.
+- **AI (Ollama)**: kandidater forfiltreres i read-modellen (ledig, nok pladser, under maks-pris), sprogmodellen rangerer dem med en begrundelse, og svaret valideres mod kandidaternes id'er (beskytter mod hallucinationer og prompt injection). Er Ollama nede, langsom (`Ollama:TimeoutSeconds`) eller svarer forkert, returneres de billigste passende biler med `source: "Fallback"`.
+
+```graphql
+query {
+  recommendCars(passengers: 5, maxPricePerDay: 900, wishes: "Familieferie med meget bagage") {
+    source
+    recommendations { reason car { carId displayName pricePerDay } }
+  }
+}
+```

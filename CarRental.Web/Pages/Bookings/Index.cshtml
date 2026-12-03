@@ -6,16 +6,12 @@
 
 <section class="hero">
     <h1>Mine bookinger</h1>
-    <p class="muted">Status opdateres automatisk, når betalingen er gennemført (via RabbitMQ).</p>
+    <p class="muted">Status opdateres automatisk, når betalingen er gennemført (via RabbitMQ). <a asp-page="/Cars/Index">Find en bil</a> for at lave en ny booking.</p>
 </section>
 
 @if (Model.Message is not null)
 {
     <div class="alert alert-success">@Model.Message</div>
-}
-@if (Model.ActionError is not null)
-{
-    <div class="alert alert-error">@Model.ActionError</div>
 }
 @if (Model.Error is not null)
 {
@@ -29,7 +25,7 @@
         <a class="btn btn-primary" asp-page="/Cars/Index">Find en bil</a>
     </div>
 }
-else
+else if (Model.Bookings.Count > 0)
 {
     <div class="card table-card">
         <table class="table">
@@ -42,10 +38,19 @@ else
                 @foreach (var b in Model.Bookings)
                 {
                     var (text, css) = Labels.BookingStatus(b.Status);
+                    var carName = b.CarMake is null ? $"Bil #{b.CarId}" : $"{b.CarMake} {b.CarModel}";
                     <tr>
                         <td>@b.Id</td>
-                        <td class="car-cell"><img src="@Labels.CarPhoto(b.CarMake, b.CarModel)" onerror="carImgFallback(this)" data-fallback="@Labels.CarFallbacks(b.CarType)" alt="" class="thumb" /><div>@b.CarMake @b.CarModel<br /><span class="muted">@Labels.CarType(b.CarType)</span></div></td>
-                        <td>@b.StartDate.ToString("dd-MM-yyyy") – @b.EndDate.ToString("dd-MM-yyyy")<br /><span class="muted">@b.DurationInDays dage</span></td>
+                        <td class="car-cell">
+                            <img src="@Labels.CarPhoto(b.CarMake ?? "", b.CarModel ?? "")" onerror="carImgFallback(this)" data-fallback="@Labels.CarFallbacks(b.CarType)" alt="" class="thumb" />
+                            <div>@carName<br /><span class="muted">@Labels.CarType(b.CarType)</span></div>
+                        </td>
+                        <td>@b.StartDate.ToLocalTime().ToString("dd-MM-yyyy") – @b.EndDate.ToLocalTime().ToString("dd-MM-yyyy")
+                            @if (b.DurationInDays > 0)
+                            {
+                                <br /><span class="muted">@b.DurationInDays dage</span>
+                            }
+                        </td>
                         <td>@b.PickupLocation</td>
                         <td>@Labels.Kr2(b.TotalPrice)
                             @if (b.CancellationFee is > 0)
@@ -69,11 +74,14 @@ else
                             {
                                 <a class="btn btn-primary btn-small" asp-page="/Payment/Index" asp-route-bookingId="@b.Id" asp-route-amount="@b.TotalPrice.ToString(System.Globalization.CultureInfo.InvariantCulture)">Betal</a>
                             }
-                            @if (b.Status is BookingStatus.Pending or BookingStatus.Confirmed)
+                            else
                             {
-                                <form method="post" asp-page-handler="Cancel" class="inline"
+                                <a class="btn btn-link btn-small" asp-page="/Payment/Index" asp-route-bookingId="@b.Id">Betaling</a>
+                            }
+                            @if (CarRental.Web.Pages.Bookings.IndexModel.CanCancel(b.Status))
+                            {
+                                <form method="post" asp-page-handler="Cancel" asp-route-bookingId="@b.Id" class="inline"
                                       onsubmit="return confirm('Vil du annullere booking @b.Id?');">
-                                    <input type="hidden" name="bookingId" value="@b.Id" />
                                     <button type="submit" class="btn btn-danger btn-small">Annuller</button>
                                 </form>
                             }

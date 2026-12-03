@@ -6,7 +6,8 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace CarRental.Web.Pages.Bookings;
 
-// Kundens booking-historik med mulighed for at betale og annullere.
+// Mine bookinger: historik og annullering (REST til Booking Service).
+// Annullering af en betalt booking starter refund i Payment Service (saga via RabbitMQ).
 [Authorize(Roles = "Customer")]
 public class IndexModel : PageModel
 {
@@ -18,39 +19,43 @@ public class IndexModel : PageModel
     }
 
     public List<BookingInfo> Bookings { get; private set; } = new();
+    public string? Message { get; private set; }
     public string? Error { get; private set; }
-
-    [TempData] public string? Message { get; set; }
-    [TempData] public string? ActionError { get; set; }
 
     public async Task OnGetAsync(CancellationToken ct)
     {
-        if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var customerId))
-        {
-            Error = "Kunne ikke finde din bruger. Log ind igen.";
-            return;
-        }
-
-        var result = await _bookings.GetHistoryAsync(customerId, ct);
-        Bookings = (result.Value ?? new()).OrderByDescending(b => b.CreatedAt).ToList();
-        Error = result.Error;
+        await LoadAsync(ct);
     }
 
     public async Task<IActionResult> OnPostCancelAsync(int bookingId, CancellationToken ct)
     {
         var result = await _bookings.CancelAsync(bookingId, ct);
-        if (result.Ok)
-        {
-            var fee = result.Value!.CancellationFee;
-            Message = fee is > 0
-                ? $"Booking {bookingId} er annulleret. Gebyr: {Labels.Kr2(fee.Value)}"
-                : $"Booking {bookingId} er annulleret uden gebyr.";
-        }
+        if (result.Booking is null)
+            Error = result.Error;
         else
-        {
-            ActionError = result.Error;
-        }
+            Message = result.Booking.CancellationFee is > 0
+                ? $"Booking {bookingId} er annulleret med et gebyr på {Labels.Kr2(result.Booking.CancellationFee.Value)}. Resten refunderes."
+                : $"Booking {bookingId} er annulleret. Er den betalt, refunderes beløbet automatisk.";
 
-        return RedirectToPage();
+        await LoadAsync(ct);
+        return Page();
     }
+
+    private async Task LoadAsync(CancellationToken ct)
+    {
+        if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var customerId))
+            return;
+
+        try
+        {
+            Bookings = (await _bookings.GetHistoryAsync(customerId, ct))
+                .OrderByDescending(b => b.Id).ToList();
+        }
+        catch (HttpRequestException)
+        {
+            Error ??= "Kunne ikke hente dine bookinger lige nu.";
+        }
+    }
+
+    public static bool CanCancel(BookingStatus s) => s is BookingStatus.Pending or BookingStatus.Confirmed;
 }

@@ -9,6 +9,7 @@ Manifests for hele Car Rental System. Én undermappe pr. komponent:
 | `rabbitmq/` | Message broker: `deployment.yaml`, `service.yaml`, `persistentvolume.yaml` |
 | `api-gateway/`, `web/` | API Gateway (YARP, JWT-tjek) og Razor Pages-frontend |
 | `*-service/` | Microservices: `deployment.yaml`, `service.yaml` (NodePort) og evt. `scaledobject.yaml` (KEDA) |
+| `ollama/` | Lokal sprogmodel (LLM) til Car Service' AI-anbefalinger. Henter modellen ved første start (~1,3 GB). |
 | `keda/` | KEDA's adgang til RabbitMQ (bruges af autoscaling på kø-længde) |
 
 ## Forudsætninger (én gang pr. computer)
