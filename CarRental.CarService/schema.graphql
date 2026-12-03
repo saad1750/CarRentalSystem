@@ -1,0 +1,54 @@
+schema {
+  query: CarQueries
+}
+
+type CarListing {
+  carId: Int!
+  displayName: String!
+  make: String!
+  model: String!
+  type: CarType!
+  passengerCapacity: Int!
+  pricePerDay: Decimal!
+  location: String!
+  status: CarAvailabilityStatus!
+  isAvailable: Boolean!
+  projectedAt: DateTime!
+}
+
+type CarQueries {
+  cars(location: String type: CarType maxPricePerDay: Decimal minPassengers: Int onlyAvailable: Boolean! = true): [CarListing!]!
+  carById(carId: Int!): CarListing
+  recommendCars(passengers: Int! maxPricePerDay: Decimal! wishes: String): CarRecommendationResult!
+}
+
+type CarRecommendation {
+  car: CarListing!
+  reason: String!
+}
+
+type CarRecommendationResult {
+  source: String!
+  recommendations: [CarRecommendation!]!
+}
+
+enum CarAvailabilityStatus {
+  AVAILABLE
+  RESERVED
+  RENTED_OUT
+  IN_MAINTENANCE
+}
+
+enum CarType {
+  ECONOMY
+  COMPACT
+  SUV
+  LUXURY
+  VAN
+}
+
+"The `DateTime` scalar represents an ISO-8601 compliant date time type."
+scalar DateTime @specifiedBy(url: "https:\/\/www.graphql-scalars.com\/date-time")
+
+"The built-in `Decimal` scalar type."
+scalar Decimal
