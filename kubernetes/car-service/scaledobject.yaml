@@ -1,0 +1,13 @@
+# KEDA autoscaling: car-service har mest læsetrafik (søgning) -> skaleres på CPU.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: car-service
+spec:
+  scaleTargetRef: { name: car-service }
+  minReplicaCount: 1
+  maxReplicaCount: 5
+  triggers:
+    - type: cpu
+      metricType: Utilization
+      metadata: { value: "70" }

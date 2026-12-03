@@ -1,0 +1,20 @@
+# Disk til car-db, så data overlever at pod'en genstartes.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: car-db-pv
+spec:
+  storageClassName: manual
+  capacity: { storage: 1Gi }
+  accessModes: [ReadWriteOnce]
+  hostPath: { path: /data/car-db }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: car-db-pvc
+spec:
+  storageClassName: manual
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 1Gi } }
+  volumeName: car-db-pv

@@ -9,14 +9,14 @@
   <ItemGroup>
     <PackageReference Include="Swashbuckle.AspNetCore" Version="6.6.2" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.11" />
-    <!-- Bruges kun af "dotnet ef" til at lave migrations; kommer ikke med i den færdige service. -->
+    <PackageReference Include="RabbitMQ.Client" Version="7.1.2" />
+    <!-- JWT-validering: samme tokens som User Service udsteder -->
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="8.0.11" />
+    <!-- Bruges af "dotnet ef migrations" (kun ved udvikling, kommer ikke med i det færdige program) -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="8.0.11">
       <PrivateAssets>all</PrivateAssets>
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="RabbitMQ.Client" Version="7.1.2" />
-    <!-- Login: tjekker JWT-tokens udstedt af User Service -->
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="8.0.11" />
   </ItemGroup>
 
   <!-- CarRental.Shared hentes som en NuGet-pakke (fra local-nuget-feed, se
@@ -29,4 +29,4 @@
     <ProjectReference Include="..\CarRental.Shared\CarRental.Shared.csproj" />
   </ItemGroup>
 
-</Project>
+</Project>  

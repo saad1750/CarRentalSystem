@@ -1,0 +1,20 @@
+# Disk til payment-db, så data overlever at pod'en genstartes.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: payment-db-pv
+spec:
+  storageClassName: manual
+  capacity: { storage: 1Gi }
+  accessModes: [ReadWriteOnce]
+  hostPath: { path: /data/payment-db }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: payment-db-pvc
+spec:
+  storageClassName: manual
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 1Gi } }
+  volumeName: payment-db-pv

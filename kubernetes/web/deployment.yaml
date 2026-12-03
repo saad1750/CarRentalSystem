@@ -1,0 +1,37 @@
+# Frontend (Razor Pages). Taler kun med api-gateway, aldrig direkte med en service.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  selector: { matchLabels: { app: web } }
+  template:
+    metadata: { labels: { app: web } }
+    spec:
+      containers:
+        - name: web
+          image: ghcr.io/saad1750/carrentalsystem/web:latest
+          imagePullPolicy: IfNotPresent
+          ports: [{ containerPort: 8080 }]
+          envFrom: [{ configMapRef: { name: carrental-config } }]
+          env:
+            - { name: Services__Gateway, value: "http://api-gateway:8080" }
+            - name: Authentication__Google__ClientId
+              valueFrom: { secretKeyRef: { name: google-oauth, key: GOOGLE_CLIENT_ID, optional: true } }
+            - name: Authentication__Google__ClientSecret
+              valueFrom: { secretKeyRef: { name: google-oauth, key: GOOGLE_CLIENT_SECRET, optional: true } }
+          readinessProbe:
+            tcpSocket: { port: 8080 }
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket: { port: 8080 }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 256Mi }

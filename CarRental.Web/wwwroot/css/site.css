@@ -87,3 +87,16 @@ a:hover { text-decoration: underline; }
 .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
 
 .footer { border-top: 1px solid var(--border); padding: 16px 0; color: var(--muted); font-size: 0.85rem; }
+
+/* Betalingsside */
+.payment-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+.payment-grid h2 { margin-top: 0; font-size: 1.2rem; }
+.button-row { display: flex; gap: 12px; align-items: center; }
+.status { display: inline-block; font-size: 0.85rem; font-weight: 500; padding: 3px 10px; border-radius: 999px; }
+.status-ok { background: #e7f6ec; color: #1a7f37; }
+.status-error { background: var(--danger-bg); color: var(--danger); }
+.status-info { background: #eef2ff; color: var(--primary-dark); }
+.status-pending { background: #fff7e6; color: #9a6700; }
+.receipt { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+.receipt dt { color: var(--muted); }
+.receipt dd { margin: 0; }

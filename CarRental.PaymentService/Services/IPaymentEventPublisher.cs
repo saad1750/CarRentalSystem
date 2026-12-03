@@ -10,4 +10,7 @@ public interface IPaymentEventPublisher
 
     // Krav: fejlet betaling annullerer reservationen.
     Task PublishPaymentFailedAsync(PaymentFailedEvent paymentFailed);
+
+    // Saga-kompensation: pengene er sendt tilbage.
+    Task PublishPaymentRefundedAsync(PaymentRefundedEvent paymentRefunded);
 }

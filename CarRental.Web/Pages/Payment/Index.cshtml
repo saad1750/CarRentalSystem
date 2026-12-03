@@ -1,0 +1,83 @@
+@page
+@model CarRental.Web.Pages.Payment.IndexModel
+@{
+    ViewData["Title"] = "Betaling";
+}
+
+<section class="hero">
+    <h1>Betaling</h1>
+    <p class="muted">Betal for din booking. Trykker du to gange, bliver du kun trukket én gang.</p>
+</section>
+
+<div class="payment-grid">
+    <div class="card">
+        <h2>Betal booking</h2>
+
+        @if (Model.Error is not null)
+        {
+            <div class="alert alert-error">@Model.Error</div>
+        }
+
+        <form method="post" id="pay-form">
+            <input type="hidden" asp-for="Input.IdempotencyKey" />
+
+            <div class="field">
+                <label asp-for="Input.BookingId">Booking-nummer</label>
+                <input asp-for="Input.BookingId" type="number" min="1" />
+                <span asp-validation-for="Input.BookingId" class="field-error"></span>
+            </div>
+
+            <div class="field">
+                <label asp-for="Input.Amount">Beløb (kr.)</label>
+                <input asp-for="Input.Amount" type="number" step="0.01" min="0.01" />
+                <span asp-validation-for="Input.Amount" class="field-error"></span>
+            </div>
+
+            <div class="button-row">
+                <button type="submit" class="btn btn-primary" id="pay-button">Betal</button>
+                <button type="submit" class="btn btn-link" asp-page-handler="Status" formnovalidate>Se status</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="card">
+        <h2>Kvittering</h2>
+
+        @if (Model.Result is { } p)
+        {
+            var (text, css) = CarRental.Web.Pages.Payment.IndexModel.Describe(p.Status);
+            <p><span class="status @css">@text</span></p>
+            <dl class="receipt">
+                <dt>Betalings-id</dt><dd>@p.Id</dd>
+                <dt>Booking</dt><dd>@p.BookingId</dd>
+                <dt>Beløb</dt><dd>@p.Amount.ToString("N2") kr.</dd>
+                <dt>Oprettet</dt><dd>@p.CreatedAt.ToLocalTime().ToString("dd-MM-yyyy HH:mm")</dd>
+                @if (p.FailureReason is not null)
+                {
+                    <dt>Årsag</dt><dd>@p.FailureReason</dd>
+                }
+                @if (p.RefundedAmount is not null)
+                {
+                    <dt>Refunderet</dt><dd>@p.RefundedAmount.Value.ToString("N2") kr.</dd>
+                    <dt>Refunderet den</dt><dd>@p.RefundedAt?.ToLocalTime().ToString("dd-MM-yyyy HH:mm")</dd>
+                }
+            </dl>
+        }
+        else
+        {
+            <p class="muted">Ingen betaling endnu.</p>
+        }
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        // Forhindrer dobbeltklik i browseren. Idempotency-Key beskytter også på serveren.
+        document.getElementById('pay-form').addEventListener('submit', function (e) {
+            if (e.submitter && e.submitter.id === 'pay-button') {
+                e.submitter.disabled = true;
+                e.submitter.textContent = 'Betaler...';
+            }
+        });
+    </script>
+}

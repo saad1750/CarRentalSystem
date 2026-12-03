@@ -1,0 +1,17 @@
+# KEDA autoscaling: booking-service skaleres på CPU (REST-trafik)
+# og på antal ubehandlede betalings-events i sin RabbitMQ-kø.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: booking-service
+spec:
+  scaleTargetRef: { name: booking-service }
+  minReplicaCount: 1
+  maxReplicaCount: 4
+  triggers:
+    - type: cpu
+      metricType: Utilization
+      metadata: { value: "70" }
+    - type: rabbitmq
+      metadata: { protocol: amqp, mode: QueueLength, value: "10", queueName: booking-service.payment-events }
+      authenticationRef: { name: rabbitmq-auth }

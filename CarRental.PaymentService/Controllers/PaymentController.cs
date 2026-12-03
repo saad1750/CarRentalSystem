@@ -5,9 +5,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace CarRental.PaymentService.Controllers;
 
 // Versionering: /api/v1/payments er den officielle route.
-// /api/payment beholdes midlertidigt, så eksisterende klienter ikke går i stykker.
-// Kun for indloggede brugere: kræver et gyldigt JWT (Authorization: Bearer <token>).
-// Uden token svarer servicen 401 Unauthorized.
+// /api/payment beholdes midlertidigt, så eksisterende kald ikke går i stykker.
+// Kræver gyldig JWT (401 uden token, 401 ved ugyldigt/udløbet token).
 [Authorize]
 [ApiController]
 [Route("api/v1/payments")]
@@ -24,12 +23,9 @@ public class PaymentController : ControllerBase
     public record ProcessPaymentRequest(int BookingId, decimal Amount);
 
     // Krav: betaling online.
-    // Idempotency-Key (header, valgfri): klienten sender et unikt id pr. betalingsforsøg,
-    // fx en GUID. Sendes samme request igen, returneres den samme betaling.
+    // Idempotency-Key (header): klienten sender et unikt id pr. betalingsforsøg, fx en GUID.
+    // Sendes samme request igen (dobbeltklik, retry efter timeout), returneres den samme betaling.
     [HttpPost]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
     public async Task<IActionResult> ProcessPayment(
         ProcessPaymentRequest request,
         [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey)
@@ -59,3 +55,4 @@ public class PaymentController : ControllerBase
         return payment is null ? NotFound() : Ok(payment);
     }
 }
+

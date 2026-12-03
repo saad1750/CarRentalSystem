@@ -18,6 +18,10 @@ builder.Services.AddHttpClient<AuthApiClient>(client => client.BaseAddress = gat
 //       .AddHttpMessageHandler<BearerTokenHandler>();
 builder.Services.AddTransient<BearerTokenHandler>();
 
+// Payment Service (REST via gatewayen). BearerTokenHandler sender brugerens JWT med.
+builder.Services.AddHttpClient<PaymentApiClient>(client => client.BaseAddress = gatewayUrl)
+    .AddHttpMessageHandler<BearerTokenHandler>();
+
 // ---------- Authentication ----------
 // Frontend logger brugeren ind med en cookie. Cookien indeholder JWT'en fra User Service,
 // så den kan sendes videre til gatewayen (se BearerTokenHandler).

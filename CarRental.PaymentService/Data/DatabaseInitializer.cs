@@ -4,12 +4,12 @@ namespace CarRental.PaymentService.Data;
 
 // Køres én gang ved opstart (se Program.cs):
 //  1. venter på at databasen er klar (Postgres-containeren kan være lidt længere om at starte)
-//  2. kører de EF Core-migrations i Migrations/, som databasen ikke har fået endnu
+//  2. kører alle EF Core Migrations, der ikke er kørt endnu (se mappen Migrations/)
 //  3. indsætter testdata, hvis "Database:SeedTestData" er true og tabellerne er tomme
 //
-// Krav: databaseversionering med et migrationsværktøj. Ændres modellen, laves en ny
-// migration med: dotnet ef migrations add <Navn> --project CarRental.PaymentService
-// Databasen opdateres så automatisk ved næste opstart – der skal ikke nulstilles.
+// Migrations i stedet for EnsureCreated: hver ændring af skemaet er en versioneret
+// fil i git, og en eksisterende database opdateres uden at blive slettet.
+// Ny ændring i modellen:  dotnet ef migrations add <Navn> --project CarRental.PaymentService
 public static class DatabaseInitializer
 {
     private const int MaxAttempts = 10;
@@ -30,10 +30,9 @@ public static class DatabaseInitializer
                 using var scope = app.Services.CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<TContext>();
 
-                var pending = (await db.Database.GetPendingMigrationsAsync()).ToList();
+                // Kører alle migrations der ikke er kørt endnu (versioneret skema, se Migrations/).
                 await db.Database.MigrateAsync();
-                logger.LogInformation("Applied {Count} migration(s) for {Context}: {Migrations}",
-                    pending.Count, typeof(TContext).Name, string.Join(", ", pending));
+                logger.LogInformation("Database migrated for {Context}", typeof(TContext).Name);
 
                 if (seedTestData)
                     await seed(db);

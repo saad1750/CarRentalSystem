@@ -1,0 +1,40 @@
+# API Gateway (YARP): eneste indgang til backend for frontenden.
+# Validerer JWT og sender requests videre til den rigtige service.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-gateway
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  selector: { matchLabels: { app: api-gateway } }
+  template:
+    metadata: { labels: { app: api-gateway } }
+    spec:
+      containers:
+        - name: api-gateway
+          image: ghcr.io/saad1750/carrentalsystem/api-gateway:latest
+          imagePullPolicy: IfNotPresent
+          ports: [{ containerPort: 8080 }]
+          envFrom: [{ configMapRef: { name: carrental-config } }]
+          env:
+            - name: Jwt__Key
+              valueFrom: { secretKeyRef: { name: carrental-secrets, key: JWT_KEY } }
+            # Overskriver localhost-adresserne i appsettings.json med Kubernetes Service-navne.
+            - { name: ReverseProxy__Clusters__user__Destinations__d1__Address, value: "http://user-service:8080" }
+            - { name: ReverseProxy__Clusters__car__Destinations__d1__Address, value: "http://car-service:8080" }
+            - { name: ReverseProxy__Clusters__booking__Destinations__d1__Address, value: "http://booking-service:8080" }
+            - { name: ReverseProxy__Clusters__payment__Destinations__d1__Address, value: "http://payment-service:8080" }
+          readinessProbe:
+            httpGet: { path: /health, port: 8080 }
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /health, port: 8080 }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 256Mi }

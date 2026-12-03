@@ -1,0 +1,21 @@
+# KEDA autoscaling for payment-service:
+#  - CPU: når mange betalinger kommer ind via REST.
+#  - RabbitMQ-kø: når annulleringer (booking.cancelled) hober sig op i køen,
+#    startes flere pods. De deler køen ("competing consumers"), og fordi refund
+#    er idempotent og commutative, er det sikkert at køre flere instanser.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: payment-service
+spec:
+  scaleTargetRef: { name: payment-service }
+  minReplicaCount: 1
+  maxReplicaCount: 4
+  cooldownPeriod: 120   # skalér langsomt ned, så pods ikke "flapper"
+  triggers:
+    - type: cpu
+      metricType: Utilization
+      metadata: { value: "70" }
+    - type: rabbitmq
+      metadata: { protocol: amqp, mode: QueueLength, value: "10", queueName: payment-service.booking-events }
+      authenticationRef: { name: rabbitmq-auth }

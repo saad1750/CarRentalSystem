@@ -88,11 +88,21 @@ public class PaymentApiIntegrationTests
     [OneTimeTearDown]
     public async Task StopAll()
     {
-        await _rabbitChannel.DisposeAsync();
-        await _rabbitConnection.DisposeAsync();
+        // RabbitMQ.Client kaster AlreadyClosedException, hvis forbindelsen allerede er lukket.
+        // Det er ikke en testfejl, så oprydningen ignorerer det og fortsætter.
+        await IgnoreAlreadyClosedAsync(() => _rabbitChannel.CloseAsync());
+        await IgnoreAlreadyClosedAsync(() => _rabbitConnection.CloseAsync());
+        await IgnoreAlreadyClosedAsync(() => _rabbitChannel.DisposeAsync().AsTask());
+        await IgnoreAlreadyClosedAsync(() => _rabbitConnection.DisposeAsync().AsTask());
         _client.Dispose();
         await _factory.DisposeAsync();
         await Task.WhenAll(_postgres.DisposeAsync().AsTask(), _rabbit.DisposeAsync().AsTask());
+    }
+
+    private static async Task IgnoreAlreadyClosedAsync(Func<Task> close)
+    {
+        try { await close(); }
+        catch (RabbitMQ.Client.Exceptions.AlreadyClosedException) { }
     }
 
     // Ny, tom kø pr. test, bundet til payment.succeeded.
@@ -108,7 +118,9 @@ public class PaymentApiIntegrationTests
     [TearDown]
     public async Task DeleteQueue()
     {
-        await _rabbitChannel.QueueDeleteAsync(_queue);
+        // Køen er exclusive/autoDelete, så den forsvinder også af sig selv.
+        if (_rabbitChannel.IsOpen)
+            await IgnoreAlreadyClosedAsync(() => _rabbitChannel.QueueDeleteAsync(_queue));
     }
 
     [Test]

@@ -1,0 +1,8 @@
+# Intern service (ClusterIP): kun user-service skal kunne nå databasen.
+apiVersion: v1
+kind: Service
+metadata:
+  name: user-db
+spec:
+  selector: { app: user-db }
+  ports: [{ port: 5432, targetPort: 5432 }]

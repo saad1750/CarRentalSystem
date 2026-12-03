@@ -1,0 +1,86 @@
+# Grafana-dashboard for Car Rental System.
+# kube-prometheus-stack's Grafana indlæser automatisk ConfigMaps med label grafana_dashboard=1.
+# Kræver at monitoring er installeret (se kubernetes/README.md).
+#   kubectl apply -f monitoring/carrental-dashboard.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: carrental-dashboard
+  namespace: monitoring
+  labels:
+    grafana_dashboard: '1'
+data:
+  carrental-overview.json: "{\n  \"title\": \"Car Rental System – overblik\",\n  \"\
+    uid\": \"carrental-overview\",\n  \"schemaVersion\": 39,\n  \"time\": {\n    \"\
+    from\": \"now-30m\",\n    \"to\": \"now\"\n  },\n  \"refresh\": \"10s\",\n  \"\
+    tags\": [\n    \"carrental\"\n  ],\n  \"panels\": [\n    {\n      \"id\": 1,\n\
+    \      \"type\": \"timeseries\",\n      \"title\": \"CPU pr. pod (cores)\",\n\
+    \      \"gridPos\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"w\": 12,\n\
+    \        \"h\": 8\n      },\n      \"datasource\": {\n        \"type\": \"prometheus\"\
+    ,\n        \"uid\": \"prometheus\"\n      },\n      \"fieldConfig\": {\n     \
+    \   \"defaults\": {\n          \"unit\": \"short\"\n        },\n        \"overrides\"\
+    : []\n      },\n      \"options\": {\n        \"legend\": {\n          \"displayMode\"\
+    : \"table\",\n          \"placement\": \"right\",\n          \"calcs\": [\n  \
+    \          \"lastNotNull\"\n          ]\n        }\n      },\n      \"targets\"\
+    : [\n        {\n          \"refId\": \"A\",\n          \"expr\": \"max by (pod)\
+    \ (rate(container_cpu_usage_seconds_total{namespace=\\\"default\\\",pod!=\\\"\\\
+    \"}[2m]))\",\n          \"legendFormat\": \"{{pod}}\"\n        }\n      ]\n  \
+    \  },\n    {\n      \"id\": 2,\n      \"type\": \"timeseries\",\n      \"title\"\
+    : \"Hukommelse pr. pod\",\n      \"gridPos\": {\n        \"x\": 12,\n        \"\
+    y\": 0,\n        \"w\": 12,\n        \"h\": 8\n      },\n      \"datasource\"\
+    : {\n        \"type\": \"prometheus\",\n        \"uid\": \"prometheus\"\n    \
+    \  },\n      \"fieldConfig\": {\n        \"defaults\": {\n          \"unit\":\
+    \ \"bytes\"\n        },\n        \"overrides\": []\n      },\n      \"options\"\
+    : {\n        \"legend\": {\n          \"displayMode\": \"table\",\n          \"\
+    placement\": \"right\",\n          \"calcs\": [\n            \"lastNotNull\"\n\
+    \          ]\n        }\n      },\n      \"targets\": [\n        {\n         \
+    \ \"refId\": \"A\",\n          \"expr\": \"max by (pod) (container_memory_working_set_bytes{namespace=\\\
+    \"default\\\",pod!=\\\"\\\"})\",\n          \"legendFormat\": \"{{pod}}\"\n  \
+    \      }\n      ]\n    },\n    {\n      \"id\": 3,\n      \"type\": \"timeseries\"\
+    ,\n      \"title\": \"Antal pods pr. service (autoscaling)\",\n      \"gridPos\"\
+    : {\n        \"x\": 0,\n        \"y\": 8,\n        \"w\": 12,\n        \"h\":\
+    \ 8\n      },\n      \"datasource\": {\n        \"type\": \"prometheus\",\n  \
+    \      \"uid\": \"prometheus\"\n      },\n      \"fieldConfig\": {\n        \"\
+    defaults\": {\n          \"unit\": \"short\"\n        },\n        \"overrides\"\
+    : []\n      },\n      \"options\": {\n        \"legend\": {\n          \"displayMode\"\
+    : \"table\",\n          \"placement\": \"right\",\n          \"calcs\": [\n  \
+    \          \"lastNotNull\"\n          ]\n        }\n      },\n      \"targets\"\
+    : [\n        {\n          \"refId\": \"A\",\n          \"expr\": \"kube_deployment_status_replicas{namespace=\\\
+    \"default\\\"}\",\n          \"legendFormat\": \"{{deployment}}\"\n        }\n\
+    \      ]\n    },\n    {\n      \"id\": 4,\n      \"type\": \"timeseries\",\n \
+    \     \"title\": \"Genstarter pr. pod (seneste time)\",\n      \"gridPos\": {\n\
+    \        \"x\": 12,\n        \"y\": 8,\n        \"w\": 12,\n        \"h\": 8\n\
+    \      },\n      \"datasource\": {\n        \"type\": \"prometheus\",\n      \
+    \  \"uid\": \"prometheus\"\n      },\n      \"fieldConfig\": {\n        \"defaults\"\
+    : {\n          \"unit\": \"short\"\n        },\n        \"overrides\": []\n  \
+    \    },\n      \"options\": {\n        \"legend\": {\n          \"displayMode\"\
+    : \"table\",\n          \"placement\": \"right\",\n          \"calcs\": [\n  \
+    \          \"lastNotNull\"\n          ]\n        }\n      },\n      \"targets\"\
+    : [\n        {\n          \"refId\": \"A\",\n          \"expr\": \"sum by (pod)\
+    \ (increase(kube_pod_container_status_restarts_total{namespace=\\\"default\\\"\
+    }[1h]))\",\n          \"legendFormat\": \"{{pod}}\"\n        }\n      ]\n    },\n\
+    \    {\n      \"id\": 5,\n      \"type\": \"timeseries\",\n      \"title\": \"\
+    Netværk ind pr. pod\",\n      \"gridPos\": {\n        \"x\": 0,\n        \"y\"\
+    : 16,\n        \"w\": 12,\n        \"h\": 8\n      },\n      \"datasource\": {\n\
+    \        \"type\": \"prometheus\",\n        \"uid\": \"prometheus\"\n      },\n\
+    \      \"fieldConfig\": {\n        \"defaults\": {\n          \"unit\": \"Bps\"\
+    \n        },\n        \"overrides\": []\n      },\n      \"options\": {\n    \
+    \    \"legend\": {\n          \"displayMode\": \"table\",\n          \"placement\"\
+    : \"right\",\n          \"calcs\": [\n            \"lastNotNull\"\n          ]\n\
+    \        }\n      },\n      \"targets\": [\n        {\n          \"refId\": \"\
+    A\",\n          \"expr\": \"max by (pod) (rate(container_network_receive_bytes_total{namespace=\\\
+    \"default\\\",pod!=\\\"\\\"}[2m]))\",\n          \"legendFormat\": \"{{pod}}\"\
+    \n        }\n      ]\n    },\n    {\n      \"id\": 6,\n      \"type\": \"timeseries\"\
+    ,\n      \"title\": \"CPU i forhold til request (KEDA skalerer ved 70 %)\",\n\
+    \      \"gridPos\": {\n        \"x\": 12,\n        \"y\": 16,\n        \"w\":\
+    \ 12,\n        \"h\": 8\n      },\n      \"datasource\": {\n        \"type\":\
+    \ \"prometheus\",\n        \"uid\": \"prometheus\"\n      },\n      \"fieldConfig\"\
+    : {\n        \"defaults\": {\n          \"unit\": \"percent\"\n        },\n  \
+    \      \"overrides\": []\n      },\n      \"options\": {\n        \"legend\":\
+    \ {\n          \"displayMode\": \"table\",\n          \"placement\": \"right\"\
+    ,\n          \"calcs\": [\n            \"lastNotNull\"\n          ]\n        }\n\
+    \      },\n      \"targets\": [\n        {\n          \"refId\": \"A\",\n    \
+    \      \"expr\": \"100 * max by (pod) (rate(container_cpu_usage_seconds_total{namespace=\\\
+    \"default\\\",pod!=\\\"\\\"}[2m])) / sum by (pod) (kube_pod_container_resource_requests{namespace=\\\
+    \"default\\\",resource=\\\"cpu\\\"})\",\n          \"legendFormat\": \"{{pod}}\"\
+    \n        }\n      ]\n    }\n  ]\n}"

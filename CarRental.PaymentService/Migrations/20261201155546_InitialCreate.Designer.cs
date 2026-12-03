@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace CarRental.PaymentService.Migrations
 {
     [DbContext(typeof(PaymentDbContext))]
-    [Migration("20261201154107_InitialCreate")]
+    [Migration("20261201155546_InitialCreate")]
     partial class InitialCreate
     {
         /// <inheritdoc />
@@ -24,6 +24,23 @@ namespace CarRental.PaymentService.Migrations
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+            modelBuilder.Entity("CarRental.PaymentService.Models.CancelledBooking", b =>
+                {
+                    b.Property<int>("BookingId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CancelledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("RefundAmount")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.HasKey("BookingId");
+
+                    b.ToTable("cancelled_bookings", (string)null);
+                });
 
             modelBuilder.Entity("CarRental.PaymentService.Models.Payment", b =>
                 {
@@ -54,6 +71,13 @@ namespace CarRental.PaymentService.Migrations
                     b.Property<DateTime?>("ProcessedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<decimal?>("RefundedAmount")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<DateTime?>("RefundedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -68,8 +92,7 @@ namespace CarRental.PaymentService.Migrations
 
                     b.HasIndex("IdempotencyKey")
                         .IsUnique()
-                        .HasDatabaseName("IX_payments_IdempotencyKey")
-                        .HasFilter("\"IdempotencyKey\" IS NOT NULL");
+                        .HasDatabaseName("IX_payments_IdempotencyKey");
 
                     b.ToTable("payments", (string)null);
                 });
