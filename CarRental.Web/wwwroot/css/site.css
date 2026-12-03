@@ -1,22 +1,25 @@
-/* CarRental – simpelt fælles stylesheet. Ingen eksterne afhængigheder (virker offline). */
+/* CarRental – fælles stylesheet. Mørk topbar, orange accent og store bilkort.
+   Ingen eksterne afhængigheder (virker offline). */
 :root {
-    --bg: #f6f7f9;
+    --bg: #f4f4f4;
     --surface: #ffffff;
-    --text: #1d2330;
-    --muted: #6b7280;
-    --border: #e3e6eb;
-    --primary: #1f5eff;
-    --primary-dark: #1747c4;
+    --text: #191919;
+    --muted: #6b6b6b;
+    --border: #e2e2e2;
+    --dark: #191919;
+    --dark-2: #2b2b2b;
+    --primary: #ff5f00;
+    --primary-dark: #e04f00;
     --danger-bg: #fdecec;
     --danger: #b42318;
-    --radius: 10px;
+    --radius: 6px;
 }
 
 * { box-sizing: border-box; }
 
 body {
     margin: 0;
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
     background: var(--bg);
     color: var(--text);
     line-height: 1.5;
@@ -25,78 +28,163 @@ body {
     flex-direction: column;
 }
 
-a { color: var(--primary); text-decoration: none; }
+a { color: var(--primary-dark); text-decoration: none; }
 a:hover { text-decoration: underline; }
+h1, h2, h3 { font-weight: 800; letter-spacing: -.01em; }
 
-.container { width: 100%; max-width: 1080px; margin: 0 auto; padding: 0 20px; }
-.main { flex: 1; padding-top: 32px; padding-bottom: 48px; }
+.container { width: 100%; max-width: 1180px; margin: 0 auto; padding: 0 20px; }
+.main { flex: 1; padding-top: 28px; padding-bottom: 56px; }
 .muted { color: var(--muted); }
 .inline { display: inline; }
+.center { text-align: center; margin-top: 16px; }
 
-/* Topbar */
-.topbar { background: var(--surface); border-bottom: 1px solid var(--border); }
-.nav { display: flex; align-items: center; gap: 24px; height: 60px; }
-.brand { font-weight: 700; font-size: 1.15rem; color: var(--text); }
-.nav-links { display: flex; gap: 18px; list-style: none; margin: 0; padding: 0; flex: 1; }
-.nav-links a { color: var(--text); }
-.nav-user { display: flex; align-items: center; gap: 10px; }
-.user-name { font-weight: 500; }
-.role-badge {
-    font-size: 0.75rem; padding: 2px 8px; border-radius: 999px;
-    background: #eef2ff; color: var(--primary-dark);
-}
+/* ---------- Topbar ---------- */
+.topbar { background: var(--dark); color: #fff; position: sticky; top: 0; z-index: 10; }
+.nav { display: flex; align-items: center; gap: 28px; height: 64px; }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 900; font-size: 1.35rem; color: #fff; letter-spacing: .02em; text-transform: uppercase; }
+.brand:hover { text-decoration: none; }
+.brand-logo { font-size: 1.2rem; }
+.nav-links { display: flex; gap: 22px; list-style: none; margin: 0; padding: 0; flex: 1; }
+.nav-links a { color: #fff; font-weight: 600; padding: 21px 0; border-bottom: 3px solid transparent; }
+.nav-links a:hover { text-decoration: none; border-bottom-color: var(--primary); }
+.nav-user { display: flex; align-items: center; gap: 12px; }
+.user-name { font-weight: 600; }
+.role-badge { font-size: .72rem; font-weight: 700; padding: 2px 8px; border-radius: 3px; background: var(--primary); color: #fff; text-transform: uppercase; }
+.topbar .btn-link { color: #fff; }
 
-/* Kort og sektioner */
-.card {
-    background: var(--surface); border: 1px solid var(--border);
-    border-radius: var(--radius); padding: 24px; margin-bottom: 20px;
-}
-.hero { margin-bottom: 24px; }
-.hero h1 { margin: 0 0 4px; font-size: 1.9rem; }
-
-/* Knapper */
+/* ---------- Knapper ---------- */
 .btn {
-    display: inline-block; border: 1px solid transparent; border-radius: 8px;
-    padding: 9px 16px; font: inherit; font-weight: 500; cursor: pointer;
-    text-align: center; text-decoration: none;
+    display: inline-block; border: 2px solid transparent; border-radius: var(--radius);
+    padding: 10px 20px; font: inherit; font-weight: 700; cursor: pointer;
+    text-align: center; text-decoration: none; transition: background .15s, transform .1s;
 }
 .btn:hover { text-decoration: none; }
+.btn:active { transform: scale(.98); }
 .btn-primary { background: var(--primary); color: #fff; }
 .btn-primary:hover { background: var(--primary-dark); }
-.btn-link { background: none; color: var(--primary); padding: 6px 8px; }
+.btn-primary[disabled] { background: #c9c9c9; cursor: not-allowed; }
+.btn-link { background: none; color: var(--primary-dark); padding-left: 6px; padding-right: 6px; }
+.btn-light { background: #fff; color: var(--dark); }
+.btn-outline-light { background: transparent; color: #fff; border-color: #fff; }
+.btn-outline-light:hover { background: rgba(255,255,255,.12); }
 .btn-google { background: #fff; color: var(--text); border-color: var(--border); }
-.btn-google:hover { background: #f3f4f6; }
+.btn-google:hover { background: #f3f3f3; }
+.btn-danger { background: var(--danger-bg); color: var(--danger); }
+.btn-danger:hover { background: #f9d6d6; }
 .btn-block { width: 100%; }
+.btn-small { padding: 5px 12px; font-size: .85rem; }
 
-/* Login-formular */
-.auth-box { max-width: 400px; margin: 24px auto; }
-.auth-box h1 { margin-top: 0; font-size: 1.5rem; }
-.field { margin-bottom: 16px; }
-.field label { display: block; font-weight: 500; margin-bottom: 6px; }
-.field input {
-    width: 100%; padding: 9px 12px; font: inherit;
-    border: 1px solid var(--border); border-radius: 8px; background: #fff;
+/* ---------- Kort og sider ---------- */
+.card {
+    background: var(--surface); border-radius: var(--radius); padding: 24px; margin-bottom: 20px;
+    box-shadow: 0 1px 4px rgba(0,0,0,.06);
 }
-.field input:focus { outline: 2px solid var(--primary); outline-offset: -1px; border-color: var(--primary); }
-.field-error { color: var(--danger); font-size: 0.85rem; }
+.hero { margin-bottom: 24px; }
+.hero h1 { margin: 0 0 4px; font-size: 2rem; }
 
-.alert { padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; }
+/* Mørkt banner (forsiden) */
+.hero-banner {
+    display: flex; align-items: center; justify-content: space-between; gap: 24px;
+    background: linear-gradient(110deg, var(--dark) 0%, var(--dark) 55%, var(--dark-2) 100%);
+    color: #fff; border-radius: var(--radius); padding: 44px 48px; margin-bottom: 28px;
+}
+.hero-banner h1 { font-size: 2.6rem; line-height: 1.1; margin: 0; }
+.hero-banner h1::after { content: ""; display: block; width: 64px; height: 5px; background: var(--primary); margin-top: 14px; }
+.hero-banner p { color: #d0d0d0; margin: 14px 0 22px; max-width: 520px; }
+.hero-img { width: 420px; max-width: 45%; border-radius: var(--radius); }
+@media (max-width: 760px) { .hero-img { display: none; } .hero-banner { padding: 28px; } }
+
+/* Søgning (Find bil) */
+.search-hero { background: var(--dark); color: #fff; border-radius: var(--radius); padding: 36px 40px 30px; margin-bottom: 28px; }
+.search-hero h1 { margin: 0; font-size: 2.4rem; }
+.search-hero > p { color: #cfcfcf; margin: 4px 0 20px; }
+.search-bar { display: grid; grid-template-columns: 1.4fr 1fr auto; gap: 0; background: #fff; border-radius: var(--radius); overflow: hidden; margin-bottom: 12px; }
+.search-field { padding: 10px 16px; border-right: 1px solid var(--border); }
+.search-field label { display: block; font-size: .75rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.search-field input, .search-field select { width: 100%; border: 0; padding: 4px 0; font: inherit; font-size: 1.05rem; font-weight: 600; background: transparent; color: var(--text); outline: none; }
+.btn-search { border-radius: 0; padding: 0 36px; font-size: 1.05rem; }
+.search-bar-secondary { background: transparent; grid-template-columns: 1fr 1fr auto; border: 1px solid #444; }
+.search-bar-secondary .search-field { border-right-color: #444; }
+.search-bar-secondary label { color: #a8a8a8; }
+.search-bar-secondary input { color: #fff; }
+@media (max-width: 760px) {
+    .search-bar, .search-bar-secondary { grid-template-columns: 1fr; }
+    .search-field { border-right: 0; border-bottom: 1px solid var(--border); }
+    .btn-search { padding: 14px; }
+}
+
+.results-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; }
+.results-head h2 { margin: 0; font-size: 1.6rem; }
+
+/* Bilkort */
+.car-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; }
+.car-card {
+    background: var(--surface); border-radius: var(--radius); overflow: hidden;
+    display: flex; flex-direction: column; border: 2px solid transparent;
+    box-shadow: 0 1px 4px rgba(0,0,0,.06); transition: border-color .15s, box-shadow .15s;
+}
+.car-card:hover { border-color: var(--primary); box-shadow: 0 10px 26px rgba(0,0,0,.12); }
+.car-card-top { padding: 18px 20px 0; }
+.car-card-top h3 { margin: 0; font-size: 1.15rem; }
+.car-card-top p { margin: 0; font-size: .85rem; }
+.car-img { background: linear-gradient(180deg, #ffffff, #f1f1f1); aspect-ratio: 2 / 1; display: flex; align-items: center; justify-content: center; }
+.car-img img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.car-img-large { border-radius: var(--radius); overflow: hidden; margin-bottom: 16px; }
+.car-specs { list-style: none; margin: 0; padding: 12px 20px; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .85rem; color: var(--muted); border-top: 1px solid var(--border); }
+.car-footer { display: flex; align-items: center; justify-content: space-between; margin-top: auto; padding: 14px 20px 18px; border-top: 1px solid var(--border); }
+.price { font-size: 1.45rem; font-weight: 800; }
+.chip { display: inline-block; font-size: .72rem; font-weight: 700; padding: 2px 8px; border-radius: 3px; background: #ffe9db; color: var(--primary-dark); text-transform: uppercase; }
+
+/* Fliser på forsiden */
+.tile { color: var(--text); display: block; border-left: 4px solid var(--primary); }
+.tile:hover { text-decoration: none; box-shadow: 0 8px 22px rgba(0,0,0,.1); }
+.tile h3 { margin: 0 0 4px; }
+
+/* ---------- Formularer ---------- */
+.auth-box { max-width: 420px; margin: 24px auto; }
+.auth-box h1 { margin-top: 0; font-size: 1.6rem; }
+.field { margin-bottom: 16px; }
+.field label { display: block; font-weight: 600; margin-bottom: 4px; }
+.field input, .field select {
+    width: 100%; padding: 10px 12px; font: inherit;
+    border: 1px solid #cfcfcf; border-radius: var(--radius); background: #fff;
+}
+.field input:focus, .field select:focus { outline: 2px solid var(--primary); outline-offset: -1px; border-color: var(--primary); }
+.field-error { color: var(--danger); font-size: .85rem; }
+
+.alert { padding: 12px 16px; border-radius: var(--radius); margin-bottom: 16px; font-weight: 500; }
 .alert-error { background: var(--danger-bg); color: var(--danger); }
+.alert-success { background: #e7f6ec; color: #1a7f37; }
 
-.divider { display: flex; align-items: center; gap: 12px; margin: 20px 0; color: var(--muted); font-size: 0.85rem; }
+.divider { display: flex; align-items: center; gap: 12px; color: var(--muted); margin: 18px 0; font-size: .9rem; }
 .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
 
-.footer { border-top: 1px solid var(--border); padding: 16px 0; color: var(--muted); font-size: 0.85rem; }
-
-/* Betalingsside */
+/* ---------- Betaling, booking, kvittering ---------- */
 .payment-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
-.payment-grid h2 { margin-top: 0; font-size: 1.2rem; }
+.payment-grid h2 { margin-top: 0; font-size: 1.25rem; }
 .button-row { display: flex; gap: 12px; align-items: center; }
-.status { display: inline-block; font-size: 0.85rem; font-weight: 500; padding: 3px 10px; border-radius: 999px; }
+.status { display: inline-block; font-size: .8rem; font-weight: 700; padding: 3px 10px; border-radius: 3px; }
 .status-ok { background: #e7f6ec; color: #1a7f37; }
 .status-error { background: var(--danger-bg); color: var(--danger); }
-.status-info { background: #eef2ff; color: var(--primary-dark); }
-.status-pending { background: #fff7e6; color: #9a6700; }
-.receipt { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+.status-info { background: #ececec; color: #3d3d3d; }
+.status-pending { background: #ffe9db; color: var(--primary-dark); }
+.receipt { display: grid; grid-template-columns: max-content 1fr; gap: 8px 20px; margin: 0; }
 .receipt dt { color: var(--muted); }
-.receipt dd { margin: 0; }
+.receipt dd { margin: 0; font-weight: 600; }
+
+/* ---------- Tabeller (bookinger, personale, flåde) ---------- */
+.table-card { overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; }
+.table th, .table td { text-align: left; padding: 12px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.table th { font-size: .75rem; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.table tbody tr:hover { background: #fafafa; }
+.table tr.selected { background: #fff3eb; }
+.actions { white-space: nowrap; }
+.car-cell { display: flex; align-items: center; gap: 12px; }
+.thumb { width: 84px; aspect-ratio: 2 / 1; object-fit: cover; border-radius: 4px; background: #f1f1f1; }
+
+.staff-grid { display: grid; grid-template-columns: minmax(280px, 1fr) 2fr; gap: 20px; align-items: start; }
+@media (max-width: 860px) { .staff-grid { grid-template-columns: 1fr; } }
+
+/* ---------- Footer ---------- */
+.footer { background: var(--dark); color: #a8a8a8; padding: 22px 0; font-size: .9rem; }

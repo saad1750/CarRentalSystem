@@ -1,0 +1,88 @@
+@page
+@model CarRental.Web.Pages.Cars.IndexModel
+@{
+    ViewData["Title"] = "Find bil";
+    var canBook = !User.IsInRole("Admin") && !User.IsInRole("Employee");
+}
+
+<section class="search-hero">
+    <h1>Lej en bil</h1>
+    <p>Vælg lokation og biltype – eller lad os anbefale en bil ud fra jeres behov.</p>
+
+    <form method="get" class="search-bar">
+        <div class="search-field">
+            <label asp-for="Location">Afhentning</label>
+            <input asp-for="Location" placeholder="By, fx København" />
+        </div>
+        <div class="search-field">
+            <label asp-for="Type">Biltype</label>
+            <select asp-for="Type" asp-items="Html.GetEnumSelectList<CarType>()">
+                <option value="">Alle typer</option>
+            </select>
+        </div>
+        <button type="submit" class="btn btn-primary btn-search">Vis biler</button>
+    </form>
+
+    <form method="get" class="search-bar search-bar-secondary">
+        <div class="search-field">
+            <label asp-for="Passengers">Passagerer</label>
+            <input asp-for="Passengers" type="number" min="1" max="9" placeholder="Antal" />
+        </div>
+        <div class="search-field">
+            <label asp-for="MaxPrice">Maks. pris pr. dag</label>
+            <input asp-for="MaxPrice" type="number" min="1" step="1" placeholder="kr." />
+        </div>
+        <button type="submit" class="btn btn-outline-light btn-search">Anbefal bil</button>
+    </form>
+</section>
+
+@if (Model.Error is not null)
+{
+    <div class="alert alert-error">@Model.Error</div>
+}
+
+<div class="results-head">
+    <h2>@(Model.IsRecommendation ? "Anbefalet til jer" : "Ledige biler")</h2>
+    <span class="muted">@Model.Cars.Count biler</span>
+    @if (!string.IsNullOrEmpty(Model.Location) || Model.Type is not null || Model.IsRecommendation)
+    {
+        <a class="btn btn-link" asp-page="/Cars/Index">Nulstil filtre</a>
+    }
+</div>
+
+@if (Model.Cars.Count == 0 && Model.Error is null)
+{
+    <div class="card"><p class="muted">Ingen biler matcher din søgning.</p></div>
+}
+
+<div class="car-grid">
+    @foreach (var car in Model.Cars)
+    {
+        <div class="car-card">
+            <div class="car-card-top">
+                <h3>@car.Make @car.Model</h3>
+                <p class="muted">eller lignende · @Labels.CarType(car.Type)</p>
+            </div>
+            <div class="car-img">
+                <img src="@Labels.CarPhoto(car.Make, car.Model)"
+                     onerror="carImgFallback(this)" data-fallback="@Labels.CarFallbacks(car.Type)"
+                     alt="@car.Make @car.Model" loading="lazy" />
+            </div>
+            <ul class="car-specs">
+                <li>👥 @car.PassengerCapacity</li>
+                <li>📍 @car.Location</li>
+                <li>✔ Fri afbestilling 48 t</li>
+            </ul>
+            <div class="car-footer">
+                <div>
+                    <span class="price">@Labels.Kr(car.PricePerDay)</span>
+                    <span class="muted">/ dag</span>
+                </div>
+                @if (canBook)
+                {
+                    <a class="btn btn-primary" asp-page="/Bookings/Create" asp-route-carId="@car.Id">Vælg</a>
+                }
+            </div>
+        </div>
+    }
+</div>

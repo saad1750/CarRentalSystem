@@ -1,0 +1,52 @@
+@page
+@model RegisterModel
+@{
+    ViewData["Title"] = "Opret konto";
+}
+
+<div class="auth-box card">
+    <h1>Opret konto</h1>
+    <p class="muted">Du skal være mindst 21 år og have et gyldigt kørekort for at leje en bil.</p>
+
+    @if (!string.IsNullOrEmpty(Model.ErrorMessage))
+    {
+        <div class="alert alert-error">@Model.ErrorMessage</div>
+    }
+
+    <form method="post" novalidate>
+        <div class="field">
+            <label asp-for="Input.FullName">Fulde navn</label>
+            <input asp-for="Input.FullName" autocomplete="name" autofocus />
+            <span asp-validation-for="Input.FullName" class="field-error"></span>
+        </div>
+        <div class="field">
+            <label asp-for="Input.Email">Email</label>
+            <input asp-for="Input.Email" type="email" autocomplete="username" />
+            <span asp-validation-for="Input.Email" class="field-error"></span>
+        </div>
+        <div class="field">
+            <label asp-for="Input.Password">Kodeord</label>
+            <input asp-for="Input.Password" type="password" autocomplete="new-password" />
+            <span asp-validation-for="Input.Password" class="field-error"></span>
+        </div>
+        <div class="field">
+            <label asp-for="Input.DateOfBirth">Fødselsdato</label>
+            <input asp-for="Input.DateOfBirth" />
+            <span asp-validation-for="Input.DateOfBirth" class="field-error"></span>
+        </div>
+        <div class="field">
+            <label asp-for="Input.DriversLicenceNumber">Kørekortnummer</label>
+            <input asp-for="Input.DriversLicenceNumber" />
+            <span asp-validation-for="Input.DriversLicenceNumber" class="field-error"></span>
+        </div>
+        <div class="field">
+            <label asp-for="Input.DriversLicenceExpiry">Kørekort udløber</label>
+            <input asp-for="Input.DriversLicenceExpiry" />
+            <span asp-validation-for="Input.DriversLicenceExpiry" class="field-error"></span>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block">Opret konto</button>
+    </form>
+
+    <p class="muted center">Har du allerede en konto? <a asp-page="/Account/Login">Log ind</a></p>
+</div>

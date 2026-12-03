@@ -1,0 +1,35 @@
+@model CarRental.Web.Pages.Admin.Cars.CarInput
+@* Fælles felter til "Tilføj bil" og "Ret bil". Navnene starter med "Input." så de binder til Input. *@
+@{
+    ViewData.TemplateInfo.HtmlFieldPrefix = "Input";
+}
+
+<div class="field">
+    <label asp-for="Make">Mærke</label>
+    <input asp-for="Make" />
+    <span asp-validation-for="Make" class="field-error"></span>
+</div>
+<div class="field">
+    <label asp-for="Model">Model</label>
+    <input asp-for="Model" />
+    <span asp-validation-for="Model" class="field-error"></span>
+</div>
+<div class="field">
+    <label asp-for="Type">Biltype</label>
+    <select asp-for="Type" asp-items="Html.GetEnumSelectList<CarType>()"></select>
+</div>
+<div class="field">
+    <label asp-for="PassengerCapacity">Pladser</label>
+    <input asp-for="PassengerCapacity" type="number" min="1" max="9" />
+    <span asp-validation-for="PassengerCapacity" class="field-error"></span>
+</div>
+<div class="field">
+    <label asp-for="PricePerDay">Pris pr. dag (kr.)</label>
+    <input asp-for="PricePerDay" type="number" min="1" step="1" />
+    <span asp-validation-for="PricePerDay" class="field-error"></span>
+</div>
+<div class="field">
+    <label asp-for="Location">Lokation</label>
+    <input asp-for="Location" />
+    <span asp-validation-for="Location" class="field-error"></span>
+</div>

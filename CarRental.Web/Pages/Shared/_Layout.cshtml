@@ -10,18 +10,26 @@
 <body>
     <header class="topbar">
         <nav class="container nav">
-            <a class="brand" asp-page="/Index">CarRental</a>
+            <a class="brand" asp-page="/Index"><span class="brand-logo">🚗</span> CarRental</a>
 
             <ul class="nav-links">
-                <li><a asp-page="/Index">Forside</a></li>
-                @* Teammates: tilføj links til Biler, Bookinger osv. her *@
+                <li><a asp-page="/Cars/Index">Find bil</a></li>
+                @if (User.IsInRole("Customer"))
+                {
+                    <li><a asp-page="/Bookings/Index">Mine bookinger</a></li>
+                    <li><a asp-page="/Payment/Index">Betaling</a></li>
+                }
                 @if (User.Identity?.IsAuthenticated == true)
                 {
-                    <li><a asp-page="/Payment/Index">Betaling</a></li>
+                    <li><a asp-page="/Account/Profile">Profil</a></li>
                 }
                 @if (User.IsInRole("Admin") || User.IsInRole("Employee"))
                 {
-                    <li><span class="muted">Personale</span></li>
+                    <li><a asp-page="/Staff/Index">Personale</a></li>
+                }
+                @if (User.IsInRole("Admin"))
+                {
+                    <li><a asp-page="/Admin/Cars/Index">Flåde</a></li>
                 }
             </ul>
 
@@ -36,6 +44,7 @@
                 }
                 else
                 {
+                    <a class="btn btn-link" asp-page="/Account/Register">Opret konto</a>
                     <a class="btn btn-primary" asp-page="/Account/Login">Log ind</a>
                 }
             </div>
@@ -50,6 +59,15 @@
         <div class="container">&copy; @DateTime.Now.Year CarRental – semesterprojekt</div>
     </footer>
 
+    <script>
+        // Bilbilleder: prøv næste billede i data-fallback (typefoto, derefter tegning), hvis et foto mangler.
+        function carImgFallback(img) {
+            var list = (img.dataset.fallback || '').split('|').filter(Boolean);
+            if (list.length === 0) { img.onerror = null; return; }
+            img.src = list.shift();
+            img.dataset.fallback = list.join('|');
+        }
+    </script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

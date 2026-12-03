@@ -22,6 +22,14 @@ builder.Services.AddTransient<BearerTokenHandler>();
 builder.Services.AddHttpClient<PaymentApiClient>(client => client.BaseAddress = gatewayUrl)
     .AddHttpMessageHandler<BearerTokenHandler>();
 
+// Car, Booking og User Service (REST via gatewayen) – sender også brugerens JWT med.
+builder.Services.AddHttpClient<CarApiClient>(client => client.BaseAddress = gatewayUrl)
+    .AddHttpMessageHandler<BearerTokenHandler>();
+builder.Services.AddHttpClient<BookingApiClient>(client => client.BaseAddress = gatewayUrl)
+    .AddHttpMessageHandler<BearerTokenHandler>();
+builder.Services.AddHttpClient<UserApiClient>(client => client.BaseAddress = gatewayUrl)
+    .AddHttpMessageHandler<BearerTokenHandler>();
+
 // ---------- Authentication ----------
 // Frontend logger brugeren ind med en cookie. Cookien indeholder JWT'en fra User Service,
 // så den kan sendes videre til gatewayen (se BearerTokenHandler).

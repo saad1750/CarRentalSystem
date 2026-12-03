@@ -1,0 +1,70 @@
+@page
+@model CarRental.Web.Pages.Bookings.CreateModel
+@{
+    ViewData["Title"] = "Book bil";
+}
+
+<section class="hero">
+    <h1>Book bil</h1>
+    <p class="muted">Gratis afbestilling op til 48 timer før afhentning – derefter 25 % gebyr.</p>
+</section>
+
+<div class="payment-grid">
+    <div class="card">
+        @if (Model.Car is { } car)
+        {
+            <div class="car-img car-img-large"><img src="@Labels.CarPhoto(car.Make, car.Model)" onerror="carImgFallback(this)" data-fallback="@Labels.CarFallbacks(car.Type)" alt="" /></div>
+            <h2>@car.Make @car.Model</h2>
+            <dl class="receipt">
+                <dt>Type</dt><dd>@Labels.CarType(car.Type)</dd>
+                <dt>Pladser</dt><dd>@car.PassengerCapacity</dd>
+                <dt>Afhentning</dt><dd>@car.Location</dd>
+                <dt>Pris pr. dag</dt><dd>@Labels.Kr(car.PricePerDay)</dd>
+            </dl>
+        }
+        else
+        {
+            <h2>Bilen er ikke ledig</h2>
+            <p class="muted">Bilen findes ikke, eller er lige blevet booket af en anden.</p>
+            <a class="btn btn-link" asp-page="/Cars/Index">Find en anden bil</a>
+        }
+    </div>
+
+    <div class="card">
+        <h2>Periode</h2>
+
+        @if (Model.Error is not null)
+        {
+            <div class="alert alert-error">@Model.Error</div>
+        }
+
+        <form method="post" id="book-form">
+            <input type="hidden" asp-for="Input.CarId" />
+            <input type="hidden" asp-for="Input.IdempotencyKey" />
+
+            <div class="field">
+                <label asp-for="Input.StartDate">Afhentning</label>
+                <input asp-for="Input.StartDate" />
+                <span asp-validation-for="Input.StartDate" class="field-error"></span>
+            </div>
+            <div class="field">
+                <label asp-for="Input.EndDate">Aflevering</label>
+                <input asp-for="Input.EndDate" />
+                <span asp-validation-for="Input.EndDate" class="field-error"></span>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-block" id="book-button" disabled="@(Model.Car is null)">Book og gå til betaling</button>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        // Forhindrer dobbeltklik. Idempotency-Key beskytter også på serveren.
+        document.getElementById('book-form').addEventListener('submit', function () {
+            var b = document.getElementById('book-button');
+            b.disabled = true;
+            b.textContent = 'Booker...';
+        });
+    </script>
+}

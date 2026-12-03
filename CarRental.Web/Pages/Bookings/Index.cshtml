@@ -1,0 +1,86 @@
+@page
+@model CarRental.Web.Pages.Bookings.IndexModel
+@{
+    ViewData["Title"] = "Mine bookinger";
+}
+
+<section class="hero">
+    <h1>Mine bookinger</h1>
+    <p class="muted">Status opdateres automatisk, når betalingen er gennemført (via RabbitMQ).</p>
+</section>
+
+@if (Model.Message is not null)
+{
+    <div class="alert alert-success">@Model.Message</div>
+}
+@if (Model.ActionError is not null)
+{
+    <div class="alert alert-error">@Model.ActionError</div>
+}
+@if (Model.Error is not null)
+{
+    <div class="alert alert-error">@Model.Error</div>
+}
+
+@if (Model.Bookings.Count == 0 && Model.Error is null)
+{
+    <div class="card">
+        <p>Du har ingen bookinger endnu.</p>
+        <a class="btn btn-primary" asp-page="/Cars/Index">Find en bil</a>
+    </div>
+}
+else
+{
+    <div class="card table-card">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>#</th><th>Bil</th><th>Periode</th><th>Afhentning</th><th>Pris</th><th>Status</th><th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var b in Model.Bookings)
+                {
+                    var (text, css) = Labels.BookingStatus(b.Status);
+                    <tr>
+                        <td>@b.Id</td>
+                        <td class="car-cell"><img src="@Labels.CarPhoto(b.CarMake, b.CarModel)" onerror="carImgFallback(this)" data-fallback="@Labels.CarFallbacks(b.CarType)" alt="" class="thumb" /><div>@b.CarMake @b.CarModel<br /><span class="muted">@Labels.CarType(b.CarType)</span></div></td>
+                        <td>@b.StartDate.ToString("dd-MM-yyyy") – @b.EndDate.ToString("dd-MM-yyyy")<br /><span class="muted">@b.DurationInDays dage</span></td>
+                        <td>@b.PickupLocation</td>
+                        <td>@Labels.Kr2(b.TotalPrice)
+                            @if (b.CancellationFee is > 0)
+                            {
+                                <br /><span class="muted">Gebyr: @Labels.Kr2(b.CancellationFee.Value)</span>
+                            }
+                        </td>
+                        <td>
+                            <span class="status @css">@text</span>
+                            @if (b.FailureReason is not null)
+                            {
+                                <br /><span class="muted">@b.FailureReason</span>
+                            }
+                            @if (b.RefundRequired)
+                            {
+                                <br /><span class="muted">Pengene betales tilbage</span>
+                            }
+                        </td>
+                        <td class="actions">
+                            @if (b.Status == BookingStatus.Pending)
+                            {
+                                <a class="btn btn-primary btn-small" asp-page="/Payment/Index" asp-route-bookingId="@b.Id" asp-route-amount="@b.TotalPrice.ToString(System.Globalization.CultureInfo.InvariantCulture)">Betal</a>
+                            }
+                            @if (b.Status is BookingStatus.Pending or BookingStatus.Confirmed)
+                            {
+                                <form method="post" asp-page-handler="Cancel" class="inline"
+                                      onsubmit="return confirm('Vil du annullere booking @b.Id?');">
+                                    <input type="hidden" name="bookingId" value="@b.Id" />
+                                    <button type="submit" class="btn btn-danger btn-small">Annuller</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

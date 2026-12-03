@@ -1,0 +1,18 @@
+Læg rigtige bilfotos her som .jpg. Filnavnet er mærke + model med små bogstaver og bindestreger:
+
+  peugeot-208.jpg
+  fiat-500.jpg
+  toyota-corolla.jpg
+  hyundai-i30.jpg
+  audi-q5.jpg
+  toyota-rav4-hybrid.jpg
+  bmw-5-series.jpg
+  polestar-2.jpg
+  mercedes-benz-vito-tourer.jpg
+  volkswagen-caravelle.jpg
+
+Findes et foto ikke, bruges et fællesfoto for biltypen, hvis det findes:
+  type-economy.jpg, type-compact.jpg, type-suv.jpg, type-luxury.jpg, type-van.jpg
+Ellers vises tegningen for biltypen (../economy.svg osv.).
+Brug kun billeder, I må bruge – fx fra Unsplash eller Pexels (gratis licens) – og skriv kilden i rapporten.
+Liggende format (ca. 16:9 eller 3:2) med bilen set fra siden ser bedst ud.
