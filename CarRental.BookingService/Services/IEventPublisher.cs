@@ -7,4 +7,7 @@ namespace CarRental.BookingService.Services;
 public interface IEventPublisher
 {
     Task PublishBookingConfirmedAsync(BookingConfirmedEvent bookingConfirmed);
+
+    // Saga-kompensation: Payment Service lytter og refunderer betalingen.
+    Task PublishBookingCancelledAsync(BookingCancelledEvent bookingCancelled);
 }

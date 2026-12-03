@@ -1,0 +1,95 @@
+# User Service
+
+Handles customers, staff and login for the Car Rental System. It is the only service that
+issues JWT tokens; all other services and the API Gateway validate them.
+
+## Responsibilities
+
+- Register customers and log users in (email + password, or Google login)
+- Issue JWT tokens with the user's role: `Customer`, `Employee` or `Admin`
+- Store users in its own database (`userdb`)
+- Check if a customer may rent a car: at least 21 years old and a valid driver's licence
+  (called by Booking Service)
+
+## REST API
+
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| POST | `/api/auth/register` | Anonymous | Register a customer. Returns a JWT so the customer is logged in straight away |
+| POST | `/api/auth/login` | Anonymous | Log in with email and password. Returns `{ token, expiresAt, user }` |
+| POST | `/api/auth/google` | Anonymous | Log in with a Google ID token (OAuth / OpenID Connect). Creates the customer the first time |
+| GET | `/api/auth/me` | Logged in | The current user |
+| GET | `/api/user` | Admin, Employee | All customers |
+| GET | `/api/user/{customerId}` | Logged in | One customer. A customer may only see themselves |
+| GET | `/api/user/{customerId}/eligibility` | Service-to-service | 21+ and valid licence. Called by Booking Service without a user token |
+
+Send the token as `Authorization: Bearer <token>`. In Swagger (Development) use the
+**Authorize** button. Through the API Gateway the routes are the same (`/api/auth/...`, `/api/user/...`).
+
+## Security
+
+- Passwords are stored as BCrypt hashes, never in plain text. Old SHA-256 hashes still work
+  and are upgraded to BCrypt at the next login.
+- Email is unique and compared case-insensitively.
+- Tokens are signed with HMAC-SHA256. The key (`Jwt:Key`) must be at least 32 characters and is
+  shared with the services that validate tokens.
+- Google login only accepts tokens issued for our own Google client id with a verified email.
+
+## Events
+
+User Service does not publish or consume RabbitMQ events.
+
+## Data
+
+Own PostgreSQL database `userdb`. One `users` table holds all three user types
+(`Customer`, `Employee`, `Admin`) with a role column. Email has a unique index.
+
+### Test data
+
+With `Database:SeedTestData = true`, 10 customers, 1 admin and 1 employee are added. All have the
+password `Test123!`.
+
+| Email | Role | Note |
+|---|---|---|
+| `lars@test.dk` … `ida@test.dk` | Customer | Customers 1–8, eligible to rent |
+| `emil@test.dk` | Customer | Customer 9, under 21 |
+| `nanna@test.dk` | Customer | Customer 10, expired licence |
+| `admin@carrental.dk` | Admin | |
+| `employee@carrental.dk` | Employee | |
+
+## Configuration
+
+| Setting | Environment variable | Description |
+|---|---|---|
+| `ConnectionStrings:Default` | `ConnectionStrings__Default` | PostgreSQL connection string |
+| `Jwt:Issuer`, `Audience`, `Key`, `ExpiresMinutes` | `Jwt__Key` … | Token settings. The key comes from `JWT_KEY` in `.env` |
+| `Google:ClientId` | `Google__ClientId` | Google OAuth client id. Empty = Google login is off |
+| `Database:SeedTestData` | `Database__SeedTestData` | Add test data on startup |
+
+## Run
+
+With the whole system: `docker compose up -d --build` (service on `http://localhost:6001`,
+through the gateway on `http://localhost:6010`).
+
+Alone from Rider: start `user-db` first (`docker compose up -d user-db`), then run the project.
+`appsettings.json` points at `localhost:5433`.
+
+## Database migrations
+
+The schema is versioned with EF Core Migrations (`Migrations/`) and applied automatically at startup.
+After a change to the model:
+
+```
+dotnet tool restore
+dotnet tool run dotnet-ef migrations add <Name> --project CarRental.UserService
+```
+
+## Tests
+
+```
+dotnet test CarRental.UserService.Tests
+```
+
+`UserServiceTests` cover registration, login, BCrypt hashing, Google login and the 21+/licence rules.
+`JwtTokenServiceTests` check that issued tokens are valid and that tokens signed with another key,
+or a too short key, are rejected.

@@ -222,6 +222,43 @@ public class BookingServiceTests
         Assert.That(result.Booking.CancellationFee, Is.EqualTo(400m)); // 25% af 4 x 400
     }
 
+    // Saga-kompensation: annullering sender booking.cancelled, så Payment Service refunderer.
+    [Test]
+    public async Task Cancel_Free_PublishesBookingCancelledWithFullRefund()
+    {
+        var booking = (await _sut.CreateBookingAsync(CustomerId, CarId, DateTime.UtcNow.AddDays(5), DateTime.UtcNow.AddDays(7))).Booking!;
+
+        await _sut.CancelBookingAsync(booking.Id);
+
+        Assert.That(_events.Cancelled, Has.Count.EqualTo(1));
+        Assert.That(_events.Cancelled[0].BookingId, Is.EqualTo(booking.Id));
+        Assert.That(_events.Cancelled[0].RefundAmount, Is.EqualTo(booking.TotalPrice));
+    }
+
+    [Test]
+    public async Task Cancel_WithFee_PublishesBookingCancelledWithRefundMinusFee()
+    {
+        var start = DateTime.UtcNow.AddHours(24);
+        var booking = (await _sut.CreateBookingAsync(CustomerId, CarId, start, start.AddDays(4))).Booking!;
+
+        await _sut.CancelBookingAsync(booking.Id);
+
+        Assert.That(_events.Cancelled, Has.Count.EqualTo(1));
+        Assert.That(_events.Cancelled[0].RefundAmount, Is.EqualTo(1200m)); // 1600 - 25% gebyr
+    }
+
+    [Test]
+    public async Task Cancel_AfterPickup_PublishesNothing()
+    {
+        var booking = (await _sut.CreateBookingAsync(CustomerId, CarId, DateTime.UtcNow.AddDays(5), DateTime.UtcNow.AddDays(7))).Booking!;
+        await _sut.ConfirmBookingAsync(booking.Id);
+        await _sut.ConfirmPickupAsync(booking.Id);
+
+        await _sut.CancelBookingAsync(booking.Id);
+
+        Assert.That(_events.Cancelled, Is.Empty);
+    }
+
     [Test]
     public async Task Cancel_AfterPickup_IsRejected()
     {
@@ -560,10 +597,17 @@ public class FakeUserServiceClient : IUserServiceClient
 public class FakeEventPublisher : IEventPublisher
 {
     public List<BookingConfirmedEvent> Published { get; } = new();
+    public List<BookingCancelledEvent> Cancelled { get; } = new();
 
     public Task PublishBookingConfirmedAsync(BookingConfirmedEvent bookingConfirmed)
     {
         Published.Add(bookingConfirmed);
+        return Task.CompletedTask;
+    }
+
+    public Task PublishBookingCancelledAsync(BookingCancelledEvent bookingCancelled)
+    {
+        Cancelled.Add(bookingCancelled);
         return Task.CompletedTask;
     }
 }

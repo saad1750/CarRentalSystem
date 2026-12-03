@@ -413,6 +413,15 @@ public class BookingService : IBookingService
 
         await TryReleaseCarAsync(booking);
 
+        // Saga-kompensation: Payment Service refunderer det, kunden har betalt, minus gebyret.
+        // Sendes altid: Payment Service håndterer også, at annulleringen kommer før betalingen
+        // (commutative), og at samme event modtages to gange (idempotent).
+        await _eventPublisher.PublishBookingCancelledAsync(new BookingCancelledEvent
+        {
+            BookingId = booking.Id,
+            RefundAmount = booking.TotalPrice - (booking.CancellationFee ?? 0m)
+        });
+
         return new BookingResult(true, null, booking);
     }
 

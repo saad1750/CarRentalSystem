@@ -53,6 +53,8 @@ services:
     environment:
       <<: *service-env
       ConnectionStrings__Default: Host=car-db;Database=${CAR_DB_NAME};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+      # JWT: samme nøgle som user-service, så tokens kan valideres
+      Jwt__Key: "${JWT_KEY:-dev-only-key-skift-mig-i-env-mindst-32-tegn!!}"
       RabbitMQ__Host: rabbitmq
       RabbitMQ__Username: ${RABBITMQ_USER}
       RabbitMQ__Password: ${RABBITMQ_PASSWORD}
@@ -68,6 +70,8 @@ services:
     environment:
       <<: *service-env
       ConnectionStrings__Default: Host=booking-db;Database=${BOOKING_DB_NAME};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+      # JWT: samme nøgle som user-service, så tokens kan valideres
+      Jwt__Key: "${JWT_KEY:-dev-only-key-skift-mig-i-env-mindst-32-tegn!!}"
       RabbitMQ__Host: rabbitmq
       RabbitMQ__Username: ${RABBITMQ_USER}
       RabbitMQ__Password: ${RABBITMQ_PASSWORD}

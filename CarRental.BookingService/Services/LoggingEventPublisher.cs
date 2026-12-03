@@ -22,4 +22,13 @@ public class LoggingEventPublisher : IEventPublisher
 
         return Task.CompletedTask;
     }
+
+    public Task PublishBookingCancelledAsync(BookingCancelledEvent bookingCancelled)
+    {
+        _logger.LogInformation(
+            "BookingCancelledEvent published for booking {BookingId}, refund {RefundAmount}",
+            bookingCancelled.BookingId, bookingCancelled.RefundAmount);
+
+        return Task.CompletedTask;
+    }
 }
