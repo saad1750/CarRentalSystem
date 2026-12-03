@@ -9,7 +9,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
-// Swagger med "Authorize"-knap: indsæt en JWT fra POST /api/v1/auth/login (User Service).
+// Swagger med "Authorize"-knap: indsæt en JWT fra POST /api/auth/login (User Service).
 builder.Services.AddSwaggerGen(options =>
 {
     options.AddSecurityDefinition("Bearer", new Microsoft.OpenApi.Models.OpenApiSecurityScheme
@@ -17,7 +17,7 @@ builder.Services.AddSwaggerGen(options =>
         Type = Microsoft.OpenApi.Models.SecuritySchemeType.Http,
         Scheme = "bearer",
         BearerFormat = "JWT",
-        Description = "Indsæt token fra POST /api/v1/auth/login"
+        Description = "Indsæt token fra POST /api/auth/login"
     });
     options.AddSecurityRequirement(new Microsoft.OpenApi.Models.OpenApiSecurityRequirement
     {
