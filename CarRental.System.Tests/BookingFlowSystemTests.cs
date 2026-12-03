@@ -18,6 +18,7 @@ namespace CarRental.SystemTests;
 //   4. Notification Service lytter            -> sender email/SMS (ack'er beskeden)
 //
 // Kør lokalt:  docker compose up -d --build   og derefter testene.
+// Booking og Payment kræver JWT, så testene logger ind via User Service og sender tokenet med.
 // Kører systemet ikke, springes testene over (Ignore) — undtagen i CI, hvor
 // SYSTEM_TESTS_REQUIRED=true får dem til at fejle i stedet.
 [TestFixture]
@@ -40,6 +41,8 @@ public class BookingFlowSystemTests
     private const string TestPassword = "Test123!";
     // Emil Poulsen (testdata i User Service): under 21.
     private const int UnderageCustomerId = 9;
+    // Admin må oprette bookinger på vegne af alle kunder.
+    private const string AdminEmail = "admin@carrental.dk";
 
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -57,7 +60,7 @@ public class BookingFlowSystemTests
         var ready = await WaitUntilAsync(async () =>
             await IsUpAsync($"{CarUrl}/api/car/search") &&
             await IsUpAsync($"{UserUrl}/api/user/1/eligibility") &&
-            await IsUpAsync($"{BookingUrl}/api/booking/history/1") &&
+            await IsUpAsync($"{BookingUrl}/api/v1/bookings/history/1") &&
             await IsUpAsync($"{PaymentUrl}/api/v1/payments/booking/1") &&
             await GetNotificationQueueAsync() is { Consumers: > 0 }, waitFor);
 
@@ -81,10 +84,13 @@ public class BookingFlowSystemTests
         Assume.That(cars, Is.Not.Empty, "Ingen ledige biler tilbage — nulstil med 'docker compose down -v'");
         var car = cars![0];
 
+        // Log ind som kunden (User Service udsteder JWT). Booking og Payment kræver login.
+        var token = await LoginAsync(EligibleCustomerEmail, TestPassword);
+
         // 1. Opret booking (Booking -> User + Car via REST).
         var start = DateTime.UtcNow.Date.AddDays(Random.Shared.Next(60, 300));
-        var bookingResponse = await _http.PostAsJsonAsync($"{BookingUrl}/api/booking",
-            new { customerId = EligibleCustomerId, carId = car.Id, startDate = start, endDate = start.AddDays(2) }, Json);
+        var bookingResponse = await SendAsync(HttpMethod.Post, $"{BookingUrl}/api/v1/bookings", token,
+            new { customerId = EligibleCustomerId, carId = car.Id, startDate = start, endDate = start.AddDays(2) });
 
         Assert.That(bookingResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK), await bookingResponse.Content.ReadAsStringAsync());
         var booking = (await bookingResponse.Content.ReadFromJsonAsync<BookingDto>(Json))!;
@@ -98,22 +104,17 @@ public class BookingFlowSystemTests
 
         var notificationsBefore = (await GetNotificationQueueAsync())?.Acked ?? 0;
 
-        // 2. Log ind (User Service udsteder JWT) og betal (Payment -> RabbitMQ "payment.succeeded").
-        //    Payment Service kræver login ([Authorize]), så tokenet sendes med som Bearer.
-        var token = await LoginAsync(EligibleCustomerEmail, TestPassword);
-        using var paymentRequest = new HttpRequestMessage(HttpMethod.Post, $"{PaymentUrl}/api/v1/payments")
-        {
-            Content = JsonContent.Create(new { bookingId = booking.Id, amount = booking.TotalPrice }, options: Json)
-        };
-        paymentRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        var paymentResponse = await _http.SendAsync(paymentRequest);
+        // 2. Betal (Payment -> RabbitMQ "payment.succeeded"). Samme token sendes med som Bearer.
+        var paymentResponse = await SendAsync(HttpMethod.Post, $"{PaymentUrl}/api/v1/payments", token,
+            new { bookingId = booking.Id, amount = booking.TotalPrice });
         Assert.That(paymentResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK), await paymentResponse.Content.ReadAsStringAsync());
 
         // 3. Booking Service har modtaget eventet og bekræftet bookingen.
         var confirmed = await WaitUntilAsync(async () =>
         {
-            var history = await _http.GetFromJsonAsync<List<BookingDto>>(
-                $"{BookingUrl}/api/booking/history/{EligibleCustomerId}", Json);
+            var historyResponse = await SendAsync(HttpMethod.Get,
+                $"{BookingUrl}/api/v1/bookings/history/{EligibleCustomerId}", token);
+            var history = await historyResponse.Content.ReadFromJsonAsync<List<BookingDto>>(Json);
             return history!.Any(b => b.Id == booking.Id && b.Status == BookingStatus.Confirmed);
         }, Timeout);
         Assert.That(confirmed, Is.True, "Booking Service bekræftede ikke bookingen efter payment.succeeded");
@@ -131,11 +132,45 @@ public class BookingFlowSystemTests
         var cars = await _http.GetFromJsonAsync<List<CarDto>>($"{CarUrl}/api/car/search", Json);
         Assume.That(cars, Is.Not.Empty);
 
+        // Admin booker på vegne af kunden, så det er alderskravet (ikke adgangen), der testes.
+        var adminToken = await LoginAsync(AdminEmail, TestPassword);
         var start = DateTime.UtcNow.Date.AddDays(30);
-        var response = await _http.PostAsJsonAsync($"{BookingUrl}/api/booking",
-            new { customerId = UnderageCustomerId, carId = cars![0].Id, startDate = start, endDate = start.AddDays(1) }, Json);
+        var response = await SendAsync(HttpMethod.Post, $"{BookingUrl}/api/v1/bookings", adminToken,
+            new { customerId = UnderageCustomerId, carId = cars![0].Id, startDate = start, endDate = start.AddDays(1) });
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+    }
+
+    // ---------- Sikkerhed: JWT (401) og roller (403) i de kørende containere ----------
+
+    [Test]
+    public async Task Booking_WithoutToken_Returns401()
+    {
+        var response = await _http.PostAsJsonAsync($"{BookingUrl}/api/v1/bookings",
+            new { customerId = EligibleCustomerId, carId = 1, startDate = DateTime.UtcNow.AddDays(30), endDate = DateTime.UtcNow.AddDays(31) }, Json);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+    }
+
+    [Test]
+    public async Task Customer_CannotSeeAnotherCustomersBookings_Returns403()
+    {
+        var token = await LoginAsync(EligibleCustomerEmail, TestPassword); // kunde 2
+
+        var response = await SendAsync(HttpMethod.Get, $"{BookingUrl}/api/v1/bookings/history/1", token);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+    }
+
+    [Test]
+    public async Task Customer_CannotAddCar_Returns403()
+    {
+        var token = await LoginAsync(EligibleCustomerEmail, TestPassword); // rolle Customer, ikke Admin
+
+        var response = await SendAsync(HttpMethod.Post, $"{CarUrl}/api/v1/cars", token,
+            new { make = "Test", model = "Test", type = 0, passengerCapacity = 4, pricePerDay = 100m, location = "København" });
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
     }
 
     // ---------- helpers ----------
@@ -147,6 +182,16 @@ public class BookingFlowSystemTests
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), await response.Content.ReadAsStringAsync());
         var login = await response.Content.ReadFromJsonAsync<LoginDto>(Json);
         return login!.Token;
+    }
+
+    // Sender et kald med JWT som Bearer-token (og evt. JSON-body).
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string url, string token, object? body = null)
+    {
+        using var request = new HttpRequestMessage(method, url);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        if (body is not null)
+            request.Content = JsonContent.Create(body, options: Json);
+        return await _http.SendAsync(request);
     }
 
     private async Task<bool> IsUpAsync(string url)
