@@ -1,8 +1,13 @@
 # CI/CD for hele monorepoet:
-#   1. test  – bygger løsningen og kører alle NUnit-tests for alle 5 services
-#   2. build – bygger et Docker-image pr. microservice og pusher det til
-#              GitHub Container Registry (ghcr.io) ved push til main.
-# build kører KUN hvis alle tests er grønne.
+#   1. test   – bygger løsningen og kører alle NUnit-tests for alle 5 services
+#               (enheds- og integrationstests; Testcontainers bruger Docker på runneren)
+#   2. codeql – statisk analyse af C#-koden (kører parallelt med test)
+#      system-test – starter hele systemet med docker compose og kører systemtestene
+#   3. build  – bygger et Docker-image pr. microservice og pusher det til
+#               GitHub Container Registry (ghcr.io) ved push til main.
+# build kører KUN hvis alle tests er grønne og CodeQL ikke har fundet fejl.
+# En fejlende test får "dotnet test" til at returnere exit code != 0, så
+# test-jobbet bliver rødt og hele pipelinen stopper.
 # Pull requests bygges og testes kun (ingen push), så man ser om alt virker.
 
 name: CI/CD
@@ -56,8 +61,77 @@ jobs:
           name: test-results
           path: TestResults
 
+  # Statisk analyse med CodeQL (GitHubs egen SAST-scanner, gratis for offentlige repos).
+  # Fund vises under Security -> Code scanning. Jobbet fejler, hvis CodeQL finder
+  # noget med niveau "error", så build/push blokeres ligesom ved fejlende tests.
+  codeql:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      security-events: write   # må uploade resultater til Security-fanen
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: csharp
+          build-mode: none            # C# kan analyseres uden at bygge løsningen
+          queries: security-and-quality
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:csharp"
+          output: sarif-results
+
+      - name: Fail on CodeQL errors
+        run: |
+          errors=$(jq '[.runs[].results[] | select(.level == "error")] | length' sarif-results/*.sarif)
+          echo "CodeQL errors: $errors"
+          if [ "$errors" -gt 0 ]; then
+            jq -r '.runs[].results[] | select(.level == "error") | "\(.ruleId): \(.locations[0].physicalLocation.artifactLocation.uri):\(.locations[0].physicalLocation.region.startLine) \(.message.text)"' sarif-results/*.sarif
+            exit 1
+          fi
+
+  # Systemtest: hele systemet startes med docker compose (5 services, 4 databaser,
+  # RabbitMQ), og CarRental.SystemTests kalder det udefra via HTTP.
+  # Tester at services samarbejder via RabbitMQ: booking -> betaling -> bekræftelse -> notifikation.
+  system-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Start system (docker compose)
+        run: |
+          cp .env.example .env
+          docker compose up -d --build
+
+      - name: Build CarRental.Shared (local NuGet feed)
+        run: dotnet build CarRental.Shared/CarRental.Shared.csproj -c Release
+
+      - name: Run system tests
+        env:
+          SYSTEM_TESTS_REQUIRED: "true"   # fejl i stedet for at springe over, hvis systemet ikke kører
+        run: dotnet test CarRental.System.Tests/CarRental.System.Tests.csproj -c Release --logger "console;verbosity=normal"
+
+      - name: Service logs (ved fejl)
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Stop system
+        if: always()
+        run: docker compose down -v
+
   build:
-    needs: test            # kører kun hvis alle tests er grønne
+    needs: [test, codeql, system-test]  # kører kun hvis alle tests er grønne OG CodeQL ikke fandt fejl
     runs-on: ubuntu-latest
     permissions:
       contents: read

@@ -1,0 +1,47 @@
+# notification-service som serverless KEDA ScaledJob (erstatter den tidligere Deployment).
+#
+# KEDA kigger hvert 10. sekund på længden af køen "notification-service.booking-confirmed".
+# Ligger der beskeder, starter KEDA et Kubernetes Job, som kører containeren med "--job":
+# jobbet tømmer køen, sender email/SMS og afslutter. Er køen tom, kører der 0 pods (scale-to-zero).
+# Ingen Service/NodePort: jobbet har ingen HTTP-endpoints, det taler kun med RabbitMQ.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledJob
+metadata:
+  name: notification-service
+spec:
+  jobTargetRef:
+    parallelism: 1
+    completions: 1
+    backoffLimit: 3               # job fejler (fx RabbitMQ nede) -> prøv op til 3 gange
+    activeDeadlineSeconds: 300    # et job må højst køre 5 minutter
+    template:
+      metadata: { labels: { app: notification-service } }
+      spec:
+        restartPolicy: Never
+        containers:
+          - name: notification-service
+            # Image bygges og pushes af CI/CD (GitHub Actions) med tag "latest".
+            image: ghcr.io/saad1750/carrentalsystem/notification-service:latest
+            imagePullPolicy: IfNotPresent
+            args: ["--job"]       # lægges efter ENTRYPOINT i Dockerfile -> NotificationJob
+            envFrom: [{ configMapRef: { name: carrental-config } }]
+            env:
+              - name: RabbitMQ__Username
+                valueFrom: { secretKeyRef: { name: carrental-secrets, key: RABBITMQ_USER } }
+              - name: RabbitMQ__Password
+                valueFrom: { secretKeyRef: { name: carrental-secrets, key: RABBITMQ_PASSWORD } }
+              - name: NotificationJob__MaxMessagesPerRun
+                value: "100"
+            resources:
+              requests: { cpu: 50m, memory: 64Mi }
+              limits: { cpu: 250m, memory: 256Mi }
+  pollingInterval: 10             # sekunder mellem KEDA's tjek af køen
+  maxReplicaCount: 5              # højst 5 jobs samtidig
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  scalingStrategy: { strategy: default }
+  triggers:
+    - type: rabbitmq
+      # Ét job pr. 100 ventende beskeder (= MaxMessagesPerRun).
+      metadata: { protocol: amqp, mode: QueueLength, value: "100", queueName: notification-service.booking-confirmed }
+      authenticationRef: { name: rabbitmq-auth }   # se keda/trigger-authentication.yaml
