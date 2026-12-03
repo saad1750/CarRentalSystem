@@ -15,7 +15,7 @@ public class UserServiceClient : IUserServiceClient
 
     public async Task<CustomerEligibilityDto?> CheckEligibilityAsync(int customerId)
     {
-        var response = await _httpClient.GetAsync($"api/user/{customerId}/eligibility");
+        var response = await _httpClient.GetAsync($"api/v1/users/{customerId}/eligibility");
 
         return response.IsSuccessStatusCode
             ? await response.Content.ReadFromJsonAsync<CustomerEligibilityDto>()

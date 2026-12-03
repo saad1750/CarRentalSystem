@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 
 namespace CarRental.Web.Services;
 
-// Svar fra User Service (POST /api/auth/login og /api/auth/google) via API Gateway.
+// Svar fra User Service (POST /api/v1/auth/login og /api/v1/auth/google) via API Gateway.
 public record UserInfo(int Id, string FullName, string Email, string Role);
 public record LoginResult(string Token, DateTime ExpiresAt, UserInfo User);
 
@@ -23,13 +23,13 @@ public class AuthApiClient
 
     public async Task<LoginResult?> LoginAsync(string email, string password, CancellationToken ct = default)
     {
-        var response = await _http.PostAsJsonAsync("api/auth/login", new { email, password }, ct);
+        var response = await _http.PostAsJsonAsync("api/v1/auth/login", new { email, password }, ct);
         return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<LoginResult>(ct) : null;
     }
 
     public async Task<LoginResult?> GoogleLoginAsync(string idToken, CancellationToken ct = default)
     {
-        var response = await _http.PostAsJsonAsync("api/auth/google", new { idToken }, ct);
+        var response = await _http.PostAsJsonAsync("api/v1/auth/google", new { idToken }, ct);
         return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<LoginResult>(ct) : null;
     }
 

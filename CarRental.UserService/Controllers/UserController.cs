@@ -8,7 +8,8 @@ using Microsoft.IdentityModel.JsonWebTokens;
 namespace CarRental.UserService.Controllers;
 
 [ApiController]
-[Route("api/[controller]")]
+[Route("api/v1/users")]
+[Route("api/user")] // forældet (deprecated) – brug /api/v1/users
 [Authorize] // alle endpoints kræver login, medmindre andet er angivet
 public class UserController : ControllerBase
 {

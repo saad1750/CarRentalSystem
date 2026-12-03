@@ -21,7 +21,7 @@ builder.Services.AddSwaggerGen(options =>
         Type = SecuritySchemeType.Http,
         Scheme = "bearer",
         BearerFormat = "JWT",
-        Description = "Indsæt token fra POST /api/auth/login"
+        Description = "Indsæt token fra POST /api/v1/auth/login"
     });
     options.AddSecurityRequirement(new OpenApiSecurityRequirement
     {

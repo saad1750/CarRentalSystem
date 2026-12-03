@@ -15,16 +15,18 @@ issues JWT tokens; all other services and the API Gateway validate them.
 
 | Method | Endpoint | Access | Description |
 |---|---|---|---|
-| POST | `/api/auth/register` | Anonymous | Register a customer. Returns a JWT so the customer is logged in straight away |
-| POST | `/api/auth/login` | Anonymous | Log in with email and password. Returns `{ token, expiresAt, user }` |
-| POST | `/api/auth/google` | Anonymous | Log in with a Google ID token (OAuth / OpenID Connect). Creates the customer the first time |
-| GET | `/api/auth/me` | Logged in | The current user |
-| GET | `/api/user` | Admin, Employee | All customers |
-| GET | `/api/user/{customerId}` | Logged in | One customer. A customer may only see themselves |
-| GET | `/api/user/{customerId}/eligibility` | Service-to-service | 21+ and valid licence. Called by Booking Service without a user token |
+| POST | `/api/v1/auth/register` | Anonymous | Register a customer. Returns a JWT so the customer is logged in straight away |
+| POST | `/api/v1/auth/login` | Anonymous | Log in with email and password. Returns `{ token, expiresAt, user }` |
+| POST | `/api/v1/auth/google` | Anonymous | Log in with a Google ID token (OAuth / OpenID Connect). Creates the customer the first time |
+| GET | `/api/v1/auth/me` | Logged in | The current user |
+| GET | `/api/v1/users` | Admin, Employee | All customers |
+| GET | `/api/v1/users/{customerId}` | Logged in | One customer. A customer may only see themselves |
+| GET | `/api/v1/users/{customerId}/eligibility` | Service-to-service | 21+ and valid licence. Called by Booking Service without a user token |
 
 Send the token as `Authorization: Bearer <token>`. In Swagger (Development) use the
-**Authorize** button. Through the API Gateway the routes are the same (`/api/auth/...`, `/api/user/...`).
+**Authorize** button. Through the API Gateway the routes are the same (`/api/v1/auth/...`, `/api/v1/users/...`).
+
+**Versioning:** the routes are versioned with `/api/v1/...`. The old unversioned routes (`/api/auth/...`, `/api/user/...`) still work but are deprecated, so existing clients do not break. A breaking change would get `/api/v2/...` next to v1.
 
 ## Security
 
