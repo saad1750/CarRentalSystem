@@ -65,7 +65,11 @@ builder.Services.AddScoped<ICarRecommendationService, CarRecommendationService>(
 // GraphQL (HotChocolate): læse-API'et til frontenden. Endpoint: /graphql
 builder.Services
     .AddGraphQLServer()
-    .AddQueryType<CarQueries>();
+    .AddQueryType<CarQueries>()
+    // HotChocolate afbryder ellers queries efter 30 sek. AI-kaldet har sin egen timeout
+    // (Ollama:TimeoutSeconds) med fallback, så GraphQL skal give det tid nok til at nå dertil.
+    .ModifyRequestOptions(o => o.ExecutionTimeout =
+        TimeSpan.FromSeconds(builder.Configuration.GetValue("Ollama:TimeoutSeconds", 60) + 15));
 
 // ---------- Authentication: JWT ----------
 // User Service udsteder tokens; denne service validerer dem med samme Issuer/Audience/Key
