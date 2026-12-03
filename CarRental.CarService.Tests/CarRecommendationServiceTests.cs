@@ -13,16 +13,16 @@ public class CarRecommendationServiceTests
 {
     private static readonly List<CarListing> Candidates = new()
     {
-        Listing(1, "Fiat 500", 249m),
+        Listing(1, "Fiat 500", 249m, CarType.Economy),
         Listing(6, "Toyota RAV4 Hybrid", 649m),
         Listing(9, "Mercedes-Benz Vito Tourer", 849m),
         Listing(10, "Volkswagen Caravelle", 899m)
     };
 
-    private static CarListing Listing(int id, string name, decimal price) => new()
+    private static CarListing Listing(int id, string name, decimal price, CarType type = CarType.SUV) => new()
     {
         CarId = id, DisplayName = name, PricePerDay = price, PassengerCapacity = 5,
-        Type = CarType.SUV, Location = "København", Status = CarAvailabilityStatus.Available, IsAvailable = true
+        Type = type, Location = "København", Status = CarAvailabilityStatus.Available, IsAvailable = true
     };
 
     private static CarRecommendationService CreateSut(ILlmClient llm, List<CarListing>? candidates = null) =>
@@ -107,6 +107,17 @@ public class CarRecommendationServiceTests
 
         Assert.That(prompt, Does.Contain("9 | Mercedes-Benz Vito Tourer"));
         Assert.That(prompt, Does.Not.Contain(new string('x', CarRecommendationService.MaxWishesLength + 1)));
+    }
+
+    [Test]
+    public void BuildPrompt_GivesModelFactualSizeForEachCar()
+    {
+        // Små modeller gætter ellers forkert (fx at en Fiat 500 er en stor bil).
+        var prompt = CarRecommendationService.BuildPrompt(2, 900m, "meget bagage", Candidates);
+
+        Assert.That(prompt, Does.Contain("lille bybil"));
+        Assert.That(prompt, Does.Contain("stor bagageplads"));
+        Assert.That(prompt, Does.Contain("Find ikke på egenskaber"));
     }
 
     // ---------- Fakes ----------

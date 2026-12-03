@@ -16,10 +16,10 @@ public class OllamaOptions
     public const string SectionName = "Ollama";
 
     public string BaseUrl { get; set; } = "http://localhost:11434";
-    public string Model { get; set; } = "llama3.2:1b";
+    public string Model { get; set; } = "llama3.2:3b";
 
     // Små lokale modeller kan være langsomme på CPU. Overskrides grænsen, bruges fallback.
-    public int TimeoutSeconds { get; set; } = 30;
+    public int TimeoutSeconds { get; set; } = 60;
 }
 
 // Kalder Ollamas REST API: POST /api/generate
