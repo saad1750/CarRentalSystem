@@ -51,6 +51,15 @@ public class Booking
     // (fx annulleret, eller bilen er booket af en anden efter timeout).
     // Personalet skal så sørge for, at pengene betales tilbage.
     public bool RefundRequired { get; set; }
+
+    // True når booking.cancelled skal sendes til Payment Service, men det ikke er
+    // lykkedes endnu (fx RabbitMQ er nede). BookingSagaWorker prøver igen, så en
+    // refundering aldrig går tabt.
+    public bool CancellationEventPending { get; set; }
+
+    // Det beløb kunden skal have tilbage: totalprisen minus et evt. annulleringsgebyr.
+    // Beregnes og gemmes ikke.
+    public decimal RefundAmount => TotalPrice - (CancellationFee ?? 0m);
     public DateTime? CancelledAt { get; set; }
     public decimal? CancellationFee { get; set; }
 

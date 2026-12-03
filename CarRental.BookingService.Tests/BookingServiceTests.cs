@@ -503,6 +503,9 @@ public class BookingServiceTests
         Assert.That(booking.Status, Is.EqualTo(BookingStatus.Failed));
         Assert.That(booking.RefundRequired, Is.True);
         Assert.That(booking.PaidAt, Is.Not.Null);
+
+        // Payment Service får besked, så kunden får hele beløbet tilbage.
+        Assert.That(_events.Cancelled.Single().RefundAmount, Is.EqualTo(booking.TotalPrice));
     }
 
     [Test]
@@ -516,6 +519,45 @@ public class BookingServiceTests
         Assert.That(booking.Status, Is.EqualTo(BookingStatus.CancelledFree));
         Assert.That(booking.RefundRequired, Is.True);
         Assert.That(_events.Published, Is.Empty);
+
+        // Én gang ved annulleringen og én gang til, da betalingen alligevel kom.
+        Assert.That(_events.Cancelled, Has.Count.EqualTo(2));
+    }
+
+    // ---------- booking.cancelled må aldrig gå tabt ----------
+
+    [Test]
+    public async Task Cancel_RabbitMqDown_CancellationStillSucceedsAndEventIsRetried()
+    {
+        var booking = await NewBookingAsync();
+        _events.CancelSucceeds = false;
+
+        var result = await _sut.CancelBookingAsync(booking.Id);
+
+        Assert.That(result.Success, Is.True);
+        Assert.That(booking.Status, Is.EqualTo(BookingStatus.CancelledFree));
+        Assert.That(booking.CancellationEventPending, Is.True);
+        Assert.That(_events.Cancelled, Is.Empty);
+
+        // RabbitMQ er oppe igen, og BookingSagaWorker prøver igen.
+        _events.CancelSucceeds = true;
+        var sent = await _sut.RetryCancellationEventsAsync();
+
+        Assert.That(sent, Is.EqualTo(1));
+        Assert.That(booking.CancellationEventPending, Is.False);
+        Assert.That(_events.Cancelled.Single().RefundAmount, Is.EqualTo(booking.TotalPrice));
+    }
+
+    [Test]
+    public async Task Cancel_EventSent_NothingLeftToRetry()
+    {
+        var booking = await NewBookingAsync();
+
+        await _sut.CancelBookingAsync(booking.Id);
+
+        Assert.That(booking.CancellationEventPending, Is.False);
+        Assert.That(await _sut.RetryCancellationEventsAsync(), Is.EqualTo(0));
+        Assert.That(_events.Cancelled, Has.Count.EqualTo(1));
     }
 
     [Test]
@@ -605,8 +647,14 @@ public class FakeEventPublisher : IEventPublisher
         return Task.CompletedTask;
     }
 
+    // Sæt til false for at simulere, at RabbitMQ er nede.
+    public bool CancelSucceeds { get; set; } = true;
+
     public Task PublishBookingCancelledAsync(BookingCancelledEvent bookingCancelled)
     {
+        if (!CancelSucceeds)
+            throw new InvalidOperationException("RabbitMQ is down");
+
         Cancelled.Add(bookingCancelled);
         return Task.CompletedTask;
     }

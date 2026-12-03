@@ -241,7 +241,9 @@ public class BookingService : IBookingService
                 else
                 {
                     // Bilen er booket af en anden i mellemtiden. Kunden skal have pengene tilbage.
+                    // booking.cancelled sendes, så Payment Service refunderer (se nedenfor).
                     booking.RefundRequired = true;
+                    booking.CancellationEventPending = true;
                 }
 
                 if (confirmedNow)
@@ -255,13 +257,18 @@ public class BookingService : IBookingService
             case BookingStatus.CancelledFree:
             case BookingStatus.CancelledWithFee:
                 // Kunden annullerede, mens betalingen var på vej.
+                // booking.cancelled sendes igen, så Payment Service refunderer (se nedenfor).
                 booking.RefundRequired = true;
+                booking.CancellationEventPending = true;
                 break;
 
             // Confirmed, PickedUp, Completed: betalingen er allerede registreret. Intet at gøre.
         }
 
         await _db.SaveChangesAsync();
+
+        if (booking.CancellationEventPending)
+            await TryPublishCancellationAsync(booking);
 
         // Krav: bekræftelse sendes asynkront, Notification Service-fejl må ikke ramme bookingen.
         // Sendes kun første gang bookingen bliver bekræftet, så kunden kun får én mail.
@@ -409,6 +416,10 @@ public class BookingService : IBookingService
         }
 
         booking.CancelledAt = now;
+
+        // Markeres i samme SaveChanges som annulleringen, så eventet aldrig glemmes,
+        // heller ikke hvis servicen går ned lige efter.
+        booking.CancellationEventPending = true;
         await _db.SaveChangesAsync();
 
         await TryReleaseCarAsync(booking);
@@ -416,13 +427,46 @@ public class BookingService : IBookingService
         // Saga-kompensation: Payment Service refunderer det, kunden har betalt, minus gebyret.
         // Sendes altid: Payment Service håndterer også, at annulleringen kommer før betalingen
         // (commutative), og at samme event modtages to gange (idempotent).
-        await _eventPublisher.PublishBookingCancelledAsync(new BookingCancelledEvent
-        {
-            BookingId = booking.Id,
-            RefundAmount = booking.TotalPrice - (booking.CancellationFee ?? 0m)
-        });
+        await TryPublishCancellationAsync(booking);
 
         return new BookingResult(true, null, booking);
+    }
+
+    // Sender booking.cancelled. Lykkes det ikke (fx RabbitMQ er nede), bliver
+    // CancellationEventPending stående, og BookingSagaWorker prøver igen.
+    private async Task<bool> TryPublishCancellationAsync(Booking booking)
+    {
+        try
+        {
+            await _eventPublisher.PublishBookingCancelledAsync(new BookingCancelledEvent
+            {
+                BookingId = booking.Id,
+                RefundAmount = booking.RefundAmount
+            });
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+
+        booking.CancellationEventPending = false;
+        await _db.SaveChangesAsync();
+        return true;
+    }
+
+    // Saga: sender booking.cancelled igen for bookinger, hvor RabbitMQ ikke kunne nås.
+    public async Task<int> RetryCancellationEventsAsync()
+    {
+        var pending = await _db.Bookings.Where(b => b.CancellationEventPending).ToListAsync();
+
+        var sent = 0;
+        foreach (var booking in pending)
+        {
+            if (await TryPublishCancellationAsync(booking))
+                sent++;
+        }
+
+        return sent;
     }
 
     // Personale: bekræft afhentning.

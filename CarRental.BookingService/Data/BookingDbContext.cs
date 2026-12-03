@@ -44,6 +44,7 @@ public class BookingDbContext : DbContext
             // Saga-workeren leder efter ventende bookinger og biler, der mangler at blive frigivet.
             booking.HasIndex(b => new { b.Status, b.PaymentDeadline });
             booking.HasIndex(b => b.CarReleasePending);
+            booking.HasIndex(b => b.CancellationEventPending);
 
             // CustomerId og CarId er id'er fra andre services' databaser –
             // ingen foreign keys på tværs af services, kun indexes til opslag.

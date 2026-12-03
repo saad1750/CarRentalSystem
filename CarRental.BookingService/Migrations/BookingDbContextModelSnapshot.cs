@@ -30,6 +30,9 @@ namespace CarRental.BookingService.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<bool>("CancellationEventPending")
+                        .HasColumnType("boolean");
+
                     b.Property<decimal?>("CancellationFee")
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
@@ -105,6 +108,8 @@ namespace CarRental.BookingService.Migrations
                         .HasColumnType("numeric(10,2)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CancellationEventPending");
 
                     b.HasIndex("CarReleasePending");
 

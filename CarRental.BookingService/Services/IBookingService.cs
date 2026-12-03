@@ -32,6 +32,9 @@ public interface IBookingService
     // Saga: prøver igen at frigive biler, hvor Car Service ikke svarede. Returnerer antal frigivet.
     Task<int> RetryCarReleasesAsync();
 
+    // Saga: sender booking.cancelled igen, hvor RabbitMQ ikke kunne nås. Returnerer antal sendt.
+    Task<int> RetryCancellationEventsAsync();
+
     // Personale-funktioner.
     Task<BookingResult> ConfirmPickupAsync(int bookingId);
     Task<BookingResult> RegisterReturnAsync(int bookingId);
