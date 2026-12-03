@@ -30,4 +30,18 @@ public class RabbitMqEventPublisher : IEventPublisher
             _logger.LogError(ex, "Could not publish BookingConfirmedEvent for booking {BookingId}", bookingConfirmed.BookingId);
         }
     }
+
+    public async Task PublishBookingCancelledAsync(BookingCancelledEvent bookingCancelled)
+    {
+        try
+        {
+            await _publisher.PublishAsync(MessagingTopology.RoutingKeys.BookingCancelled, bookingCancelled);
+        }
+        catch (Exception ex)
+        {
+            // Annulleringen er allerede gemt og skal ikke rulles tilbage. Fejler afsendelsen,
+            // logges det, så refunderingen kan følges op (se "transactional outbox" i rapporten).
+            _logger.LogError(ex, "Could not publish BookingCancelledEvent for booking {BookingId}", bookingCancelled.BookingId);
+        }
+    }
 }

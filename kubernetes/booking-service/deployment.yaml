@@ -32,6 +32,8 @@ spec:
             # $(VAR) udfyldes af Kubernetes med værdierne ovenfor.
             - name: ConnectionStrings__Default
               value: "Host=booking-db;Database=bookingdb;Username=$(POSTGRES_USER);Password=$(POSTGRES_PASSWORD)"
+            - name: Jwt__Key
+              valueFrom: { secretKeyRef: { name: carrental-secrets, key: JWT_KEY } }
             - { name: Services__CarService, value: "http://car-service:8080" }
             - { name: Services__UserService, value: "http://user-service:8080" }
           # readiness: få trafik først når appen lytter. liveness: genstart hvis den hænger.

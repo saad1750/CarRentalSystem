@@ -79,6 +79,46 @@ channels:
     bindings:
       $ref: '#/components/channelBindings/eventsExchange'
 
+  bookingCancelled:
+    address: booking.cancelled
+    title: booking.cancelled
+    description: A booking has been cancelled. Starts the refund (saga compensation).
+    messages:
+      bookingCancelled:
+        $ref: '#/components/messages/BookingCancelled'
+    bindings:
+      $ref: '#/components/channelBindings/eventsExchange'
+
+  paymentRefunded:
+    address: payment.refunded
+    title: payment.refunded
+    description: A payment has been refunded after a cancellation.
+    messages:
+      paymentRefunded:
+        $ref: '#/components/messages/PaymentRefunded'
+    bindings:
+      $ref: '#/components/channelBindings/eventsExchange'
+
+  paymentServiceBookingEvents:
+    address: payment-service.booking-events
+    title: Queue payment-service.booking-events
+    description: |
+      Payment Service' queue. Bound to `carrental.events` with the routing key
+      `booking.cancelled`.
+    messages:
+      bookingCancelled:
+        $ref: '#/components/messages/BookingCancelled'
+    bindings:
+      amqp:
+        is: queue
+        queue:
+          name: payment-service.booking-events
+          durable: true
+          exclusive: false
+          autoDelete: false
+          vhost: /
+        bindingVersion: 0.3.0
+
   bookingServicePaymentEvents:
     address: booking-service.payment-events
     title: Queue booking-service.payment-events
@@ -180,6 +220,52 @@ operations:
     messages:
       - $ref: '#/channels/notificationServiceBookingConfirmed/messages/bookingConfirmed'
 
+  # ---------- booking.cancelled (saga compensation) ----------
+  publishBookingCancelled:
+    action: send
+    channel:
+      $ref: '#/channels/bookingCancelled'
+    title: Booking Service publishes booking.cancelled
+    summary: Sent every time a booking is cancelled.
+    description: |
+      refundAmount is the total price minus the cancellation fee (0 % or 25 %).
+      Sent even if the booking is not paid yet: Payment Service remembers the
+      cancellation and refunds a payment that arrives later (commutative).
+    tags:
+      - name: booking-service
+    bindings:
+      $ref: '#/components/operationBindings/persistentPublish'
+    messages:
+      - $ref: '#/channels/bookingCancelled/messages/bookingCancelled'
+
+  receiveBookingCancelled:
+    action: receive
+    channel:
+      $ref: '#/channels/paymentServiceBookingEvents'
+    title: Payment Service consumes booking.cancelled
+    summary: Refunds the payment for the cancelled booking.
+    description: |
+      Idempotent: a booking is refunded at most once, even if the event arrives twice.
+    tags:
+      - name: payment-service
+    bindings:
+      $ref: '#/components/operationBindings/manualAck'
+    messages:
+      - $ref: '#/channels/paymentServiceBookingEvents/messages/bookingCancelled'
+
+  publishPaymentRefunded:
+    action: send
+    channel:
+      $ref: '#/channels/paymentRefunded'
+    title: Payment Service publishes payment.refunded
+    summary: Sent when a payment has been refunded.
+    tags:
+      - name: payment-service
+    bindings:
+      $ref: '#/components/operationBindings/persistentPublish'
+    messages:
+      - $ref: '#/channels/paymentRefunded/messages/paymentRefunded'
+
   # ---------- payment.succeeded ----------
   publishPaymentSucceeded:
     action: send
@@ -276,6 +362,46 @@ components:
             startDate: '2027-01-10T10:00:00'
             endDate: '2027-01-12T10:00:00'
             totalPrice: 2198
+
+    BookingCancelled:
+      name: BookingCancelledEvent
+      title: Booking cancelled
+      summary: A booking has been cancelled and should be refunded.
+      contentType: application/json
+      traits:
+        - $ref: '#/components/messageTraits/amqpProperties'
+      bindings:
+        amqp:
+          messageType: BookingCancelledEvent
+          bindingVersion: 0.3.0
+      payload:
+        $ref: '#/components/schemas/BookingCancelledEvent'
+      examples:
+        - name: cancelledWithFee
+          summary: Cancelled less than 48 hours before pickup, 25 % fee kept.
+          payload:
+            bookingId: 11
+            refundAmount: 1648.5
+
+    PaymentRefunded:
+      name: PaymentRefundedEvent
+      title: Payment refunded
+      summary: A payment has been refunded.
+      contentType: application/json
+      traits:
+        - $ref: '#/components/messageTraits/amqpProperties'
+      bindings:
+        amqp:
+          messageType: PaymentRefundedEvent
+          bindingVersion: 0.3.0
+      payload:
+        $ref: '#/components/schemas/PaymentRefundedEvent'
+      examples:
+        - name: refunded
+          payload:
+            bookingId: 11
+            paymentId: 12
+            refundedAmount: 1648.5
 
     PaymentSucceeded:
       name: PaymentSucceededEvent
@@ -381,6 +507,36 @@ components:
         reason:
           type: string
           description: Why the payment failed, e.g. "Card declined". Stored on the booking as failureReason.
+
+    BookingCancelledEvent:
+      type: object
+      description: Defined in CarRental.Shared/Events/BookingCancelledEvent.cs.
+      required: [bookingId, refundAmount]
+      properties:
+        bookingId:
+          type: integer
+          format: int32
+          description: Id of the cancelled booking.
+        refundAmount:
+          type: number
+          description: Amount in DKK to give back. Total price minus the cancellation fee.
+
+    PaymentRefundedEvent:
+      type: object
+      description: Defined in CarRental.Shared/Events/PaymentRefundedEvent.cs.
+      required: [bookingId, paymentId, refundedAmount]
+      properties:
+        bookingId:
+          type: integer
+          format: int32
+          description: Id of the booking that was refunded.
+        paymentId:
+          type: integer
+          format: int32
+          description: Id of the refunded payment in Payment Service.
+        refundedAmount:
+          type: number
+          description: Amount refunded in DKK.
 
   messageTraits:
     amqpProperties:

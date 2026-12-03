@@ -2,14 +2,25 @@ using CarRental.CarService.Models;
 using CarRental.CarService.Services;
 using CarRental.Shared.DTOs;
 using CarRental.Shared.Enums;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CarRental.CarService.Controllers;
 
+// Adgang:
+//  - søgning og anbefalinger er åbne, så alle kan se biler uden at logge ind
+//  - availability/reserve/release kaldes af Booking Service (service-til-service, uden
+//    brugerens token) og er derfor åbne her; de er ikke tænkt til brug fra frontend
+//  - tilføj/ret/fjern bil kræver rollen Admin (JWT fra User Service)
+// Versionering: /api/v1/cars er den officielle route. /api/car beholdes, så Booking Service
+// og eksisterende klienter ikke går i stykker.
 [ApiController]
-[Route("api/[controller]")]
+[Route("api/v1/cars")]
+[Route("api/car")] // forældet (deprecated) – brug /api/v1/cars
 public class CarController : ControllerBase
 {
+    private const string AdminRole = nameof(UserRole.Admin);
+
     private readonly ICarService _carService;
 
     // Sat op via DI i Program.cs.
@@ -20,6 +31,7 @@ public class CarController : ControllerBase
 
     // Krav: søgning/filtrering på lokation, dato, biltype.
     [HttpGet("search")]
+    [AllowAnonymous]
     public async Task<IActionResult> Search(
         [FromQuery] string? location,
         [FromQuery] CarType? type,
@@ -32,6 +44,7 @@ public class CarController : ControllerBase
 
     // Krav: AI-anbefaling ud fra passagerer og prisinterval.
     [HttpGet("recommendations")]
+    [AllowAnonymous]
     public async Task<IActionResult> GetRecommendations([FromQuery] int passengers, [FromQuery] decimal maxPrice)
     {
         var recommendations = await _carService.GetAiRecommendationsAsync(passengers, maxPrice);
@@ -66,6 +79,7 @@ public class CarController : ControllerBase
     // Krav: admin kan tilføje/opdatere/fjerne biler.
 
     [HttpPost]
+    [Authorize(Roles = AdminRole)]
     public async Task<IActionResult> AddCar(Car car)
     {
         var created = await _carService.AddCarAsync(car);
@@ -73,6 +87,7 @@ public class CarController : ControllerBase
     }
 
     [HttpPut("{carId:int}")]
+    [Authorize(Roles = AdminRole)]
     public async Task<IActionResult> UpdateCar(int carId, Car car)
     {
         if (carId != car.Id)
@@ -83,6 +98,7 @@ public class CarController : ControllerBase
     }
 
     [HttpDelete("{carId:int}")]
+    [Authorize(Roles = AdminRole)]
     public async Task<IActionResult> RemoveCar(int carId)
     {
         var removed = await _carService.RemoveCarAsync(carId);
