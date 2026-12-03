@@ -1,3 +1,4 @@
+using CarRental.CarService.Contracts;
 using CarRental.CarService.Ai;
 using CarRental.CarService.Models;
 using CarRental.CarService.ReadModel;
@@ -49,7 +50,7 @@ public class CarController : ControllerBase
         CancellationToken ct)
     {
         var cars = await _queries.SearchAsync(new CarSearchCriteria(location, type, maxPricePerDay, minPassengers), ct);
-        return Ok(cars);
+        return Ok(cars.Select(CarSummaryDto.From));
     }
 
     [HttpGet("{carId:int}")]
@@ -57,7 +58,7 @@ public class CarController : ControllerBase
     public async Task<IActionResult> GetById(int carId, CancellationToken ct)
     {
         var car = await _queries.GetByIdAsync(carId, ct);
-        return car is null ? NotFound() : Ok(car);
+        return car is null ? NotFound() : Ok(CarSummaryDto.From(car));
     }
 
     // Krav: AI-anbefaling ud fra passagerer, prisinterval og kundens ønsker (Ollama, med fallback).
