@@ -1,6 +1,7 @@
 using CarRental.CarService.Ai;
 using CarRental.CarService.Models;
 using CarRental.CarService.ReadModel;
+using CarRental.Shared.DTOs;
 using CarRental.Shared.Enums;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -142,6 +143,14 @@ public class CarRecommendationServiceTests
     {
         public Task<List<CarListing>> SearchAsync(CarSearchCriteria criteria, CancellationToken ct = default) =>
             Task.FromResult(candidates);
+
+        public Task<PagedResult<CarListing>> SearchPageAsync(
+            CarSearchCriteria criteria, int page, int pageSize, CancellationToken ct = default) =>
+            Task.FromResult(new PagedResult<CarListing>
+            {
+                Items = candidates.Skip((page - 1) * pageSize).Take(pageSize).ToList(),
+                Page = page, PageSize = pageSize, TotalCount = candidates.Count
+            });
 
         public Task<CarListing?> GetByIdAsync(int carId, CancellationToken ct = default) =>
             Task.FromResult(candidates.FirstOrDefault(c => c.CarId == carId));

@@ -78,21 +78,23 @@
 
 <div class="results-head">
     <h2>Ledige biler</h2>
-    <span class="muted">@Model.Cars.Count biler</span>
+    <span class="muted">@Model.Cars.TotalCount biler</span>
     @if (Model.IsFiltered)
     {
         <a class="btn btn-link" asp-page="/Cars/Index">Nulstil filtre</a>
     }
 </div>
 
-@if (Model.Cars.Count == 0 && Model.Error is null)
+@if (Model.Cars.Items.Count == 0 && Model.Error is null)
 {
     <div class="card"><p class="muted">Ingen ledige biler matcher søgningen.</p></div>
 }
 
 <div class="car-grid">
-    @foreach (var car in Model.Cars)
+    @foreach (var car in Model.Cars.Items)
     {
         <partial name="_CarCard" model="car" view-data='new ViewDataDictionary(ViewData) { ["CanBook"] = canBook }' />
     }
 </div>
+
+<partial name="_Pager" model='Model.Cars.ToPager("biler")' />

@@ -1,0 +1,75 @@
+@model CarRental.Web.Services.PagerInfo
+@using Microsoft.Extensions.Primitives
+@*
+    Side-navigation til lister, der hentes én side ad gangen (bilsøgning og bookinghistorik).
+    Linkene beholder sidens øvrige query-parametre (filtre, valgt kunde) og ændrer kun "p".
+    "p" i stedet for "page", fordi "page" er reserveret af Razor Pages.
+*@
+@{
+    string UrlFor(int page)
+    {
+        var query = Context.Request.Query
+            .Where(q => q.Key is not ("p" or "handler" or "bookingId"))
+            .ToDictionary(q => q.Key, q => q.Value);
+        query["p"] = new StringValues(page.ToString());
+        return Context.Request.PathBase + Context.Request.Path + QueryString.Create(query);
+    }
+
+    var first = Math.Max(1, Model.Page - 2);
+    var last = Math.Min(Model.TotalPages, Model.Page + 2);
+}
+
+@if (Model.TotalPages > 1)
+{
+    <nav class="pager" aria-label="Sider">
+        @if (Model.Page > 1)
+        {
+            <a class="btn btn-small btn-pager" href="@UrlFor(Model.Page - 1)" rel="prev">‹ Forrige</a>
+        }
+        else
+        {
+            <span class="btn btn-small btn-pager disabled">‹ Forrige</span>
+        }
+
+        @if (first > 1)
+        {
+            <a class="pager-number" href="@UrlFor(1)">1</a>
+            @if (first > 2)
+            {
+                <span class="pager-gap">…</span>
+            }
+        }
+
+        @for (var i = first; i <= last; i++)
+        {
+            if (i == Model.Page)
+            {
+                <span class="pager-number current" aria-current="page">@i</span>
+            }
+            else
+            {
+                <a class="pager-number" href="@UrlFor(i)">@i</a>
+            }
+        }
+
+        @if (last < Model.TotalPages)
+        {
+            @if (last < Model.TotalPages - 1)
+            {
+                <span class="pager-gap">…</span>
+            }
+            <a class="pager-number" href="@UrlFor(Model.TotalPages)">@Model.TotalPages</a>
+        }
+
+        @if (Model.Page < Model.TotalPages)
+        {
+            <a class="btn btn-small btn-pager" href="@UrlFor(Model.Page + 1)" rel="next">Næste ›</a>
+        }
+        else
+        {
+            <span class="btn btn-small btn-pager disabled">Næste ›</span>
+        }
+
+        <span class="muted pager-info">Side @Model.Page af @Model.TotalPages · @Model.TotalCount @Model.ItemName</span>
+    </nav>
+}

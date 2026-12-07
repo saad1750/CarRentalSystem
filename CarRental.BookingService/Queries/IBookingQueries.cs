@@ -1,3 +1,5 @@
+using CarRental.Shared.DTOs;
+
 namespace CarRental.BookingService.Queries;
 
 // CQRS: læsesiden af Booking Service. Kun forespørgsler, ingen ændringer.
@@ -7,9 +9,9 @@ public interface IBookingQueries
     // Én booking. Null hvis den ikke findes.
     Task<BookingView?> GetBookingAsync(int bookingId);
 
-    // Krav: en kundes booking-historik, nyeste først.
-    Task<List<BookingView>> GetCustomerHistoryAsync(int customerId);
+    // Krav: en kundes booking-historik, nyeste først, én side ad gangen.
+    Task<PagedResult<BookingView>> GetCustomerHistoryAsync(int customerId, int page = 1, int pageSize = PagedResult<BookingView>.DefaultPageSize);
 
     // Personale: oversigt med filtre og sider.
-    Task<List<BookingView>> SearchAsync(BookingFilter filter);
+    Task<PagedResult<BookingView>> SearchAsync(BookingFilter filter);
 }

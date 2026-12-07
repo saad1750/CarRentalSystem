@@ -10,6 +10,7 @@ public record CarListingDto(int CarId, string DisplayName, string Type, int Pass
     decimal PricePerDay, string Location);
 public record CarRecommendationDto(CarListingDto Car, string Reason);
 public record CarRecommendationResultDto(string Source, List<CarRecommendationDto> Recommendations);
+public record CarPageDto(List<CarListingDto> Items, int Page, int PageSize, int TotalCount, int TotalPages);
 
 // Taler med Car Service via GraphQL. Frontenden vælger selv felterne, så samme
 // endpoint dækker både søgelisten og AI-anbefalingerne (ingen REST-endpoint pr. visning).
@@ -26,13 +27,16 @@ public class CarGraphQLClient
         _http = http;
     }
 
-    public async Task<List<CarListingDto>> SearchAsync(string? location, string? type, decimal? maxPrice,
-        int? minPassengers, CancellationToken ct = default)
+    // Én side af søgningen (GraphQL carsPage). Kun den viste side hentes fra Car Service.
+    public async Task<PagedList<CarListingDto>> SearchAsync(string? location, string? type, decimal? maxPrice,
+        int? minPassengers, int page, int pageSize, CancellationToken ct = default)
     {
         const string query = $$"""
-            query Cars($location: String, $type: CarType, $maxPrice: Decimal, $minPassengers: Int) {
-              cars(location: $location, type: $type, maxPricePerDay: $maxPrice, minPassengers: $minPassengers) {
-                {{CarFields}}
+            query Cars($location: String, $type: CarType, $maxPrice: Decimal, $minPassengers: Int, $page: Int!, $pageSize: Int!) {
+              carsPage(location: $location, type: $type, maxPricePerDay: $maxPrice, minPassengers: $minPassengers,
+                       page: $page, pageSize: $pageSize) {
+                page pageSize totalCount totalPages
+                items { {{CarFields}} }
               }
             }
             """;
@@ -42,10 +46,15 @@ public class CarGraphQLClient
             location = string.IsNullOrWhiteSpace(location) ? null : location,
             type = string.IsNullOrWhiteSpace(type) ? null : type,
             maxPrice,
-            minPassengers
+            minPassengers,
+            page,
+            pageSize
         }, ct);
 
-        return data.GetProperty("cars").Deserialize<List<CarListingDto>>(Json) ?? new();
+        var result = data.GetProperty("carsPage").Deserialize<CarPageDto>(Json);
+        return result is null
+            ? PagedList<CarListingDto>.Empty(pageSize)
+            : new PagedList<CarListingDto>(result.Items, result.Page, result.PageSize, result.TotalCount, result.TotalPages);
     }
 
     public async Task<CarRecommendationResultDto> RecommendAsync(int passengers, decimal maxPrice, string? wishes,
