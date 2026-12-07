@@ -4,60 +4,30 @@ using CarRental.CarService.ReadModel;
 using CarRental.Shared.DTOs;
 using CarRental.Shared.Enums;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
-using Testcontainers.PostgreSql;
 using CarSvc = CarRental.CarService.Services.CarService;
 
 namespace CarRental.CarService.Tests;
 
-// Integrationstest: Car Service testes mod en rigtig PostgreSQL, der startes i Docker
-// (Testcontainers). Det er nødvendigt, fordi reservationen bruger en PostgreSQL advisory lock og transaktion.
+// Integrationstest: Car Service testes mod en rigtig PostgreSQL i Docker
+// (Testcontainers, fælles container i TestDatabase). Det er nødvendigt, fordi reservationen bruger en PostgreSQL advisory lock og transaktion.
 // Kræver at Docker Desktop kører.
 [TestFixture]
 public class CarServiceTests
 {
-    private PostgreSqlContainer _postgres = null!;
-    private string _connectionString = null!;
     private CarSvc _sut = null!;
     private CarQueryService _queries = null!;
-
-    [OneTimeSetUp]
-    public async Task StartPostgres()
-    {
-        _postgres = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
-        await _postgres.StartAsync();
-
-        // Én database til hele testklassen (containerens egen). At oprette en ny database pr. test
-        // gav timeouts på Windows/Docker Desktop; i stedet tømmes tabellerne før hver test.
-        _connectionString = _postgres.GetConnectionString();
-        await using var db = NewContext();
-        await db.Database.EnsureCreatedAsync();
-    }
-
-    [OneTimeTearDown]
-    public async Task StopPostgres()
-    {
-        await _postgres.DisposeAsync();
-    }
 
     [SetUp]
     public async Task SetUp()
     {
-        // Hver test starter med tomme tabeller og id'er fra 1.
-        await using (var db = NewContext())
-            await db.Database.ExecuteSqlRawAsync(
-                "TRUNCATE TABLE car_reservations, car_listings, cars RESTART IDENTITY");
+        // Hver test starter med tomme tabeller og id'er fra 1 (fælles container, se TestDatabase).
+        await TestDatabase.ClearAsync();
 
         _sut = new CarSvc(NewContext());
         _queries = new CarQueryService(new TestDbContextFactory(NewContext));
     }
 
-    // Samme opsætning som i Program.cs (med automatiske genforsøg), så testene fanger det,
-    // hvis koden bruger transaktioner på en måde, der ikke virker med genforsøg.
-    private CarDbContext NewContext() =>
-        new(new DbContextOptionsBuilder<CarDbContext>()
-            .UseNpgsql(_connectionString, npgsql => npgsql.EnableRetryOnFailure())
-            .Options);
+    private static CarDbContext NewContext() => TestDatabase.NewContext();
 
     private sealed class TestDbContextFactory(Func<CarDbContext> create) : IDbContextFactory<CarDbContext>
     {

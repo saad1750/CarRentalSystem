@@ -17,7 +17,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using RabbitMQ.Client;
-using Testcontainers.PostgreSql;
 using Testcontainers.RabbitMq;
 
 namespace CarRental.PaymentService.Tests;
@@ -45,7 +44,6 @@ public class PaymentApiIntegrationTests
     // undtagen dem en test selv sætter til NotFound/WrongAmount/Unavailable.
     private readonly FakeBookingClient _bookings = new();
 
-    private PostgreSqlContainer _postgres = null!;
     private RabbitMqContainer _rabbit = null!;
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
@@ -61,15 +59,15 @@ public class PaymentApiIntegrationTests
     [OneTimeSetUp]
     public async Task StartContainersAndService()
     {
-        _postgres = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
+        // PostgreSQL er den fælles container for testprojektet (se TestDatabase); RabbitMQ startes her.
         _rabbit = new RabbitMqBuilder().WithImage("rabbitmq:3.13-alpine").Build();
-        await Task.WhenAll(_postgres.StartAsync(), _rabbit.StartAsync());
+        await _rabbit.StartAsync();
 
         // Payment Service startes med indstillinger, der peger på test-containerne
         // i stedet for appsettings.json / docker-compose.
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
-            builder.UseSetting("ConnectionStrings:Default", _postgres.GetConnectionString());
+            builder.UseSetting("ConnectionStrings:Default", TestDatabase.ConnectionString);
             builder.UseSetting("Database:SeedTestData", "false");
             builder.UseSetting("RabbitMQ:Host", _rabbit.Hostname);
             builder.UseSetting("RabbitMQ:Port", _rabbit.GetMappedPublicPort(5672).ToString());
@@ -103,7 +101,7 @@ public class PaymentApiIntegrationTests
         await IgnoreAlreadyClosedAsync(() => _rabbitConnection.DisposeAsync().AsTask());
         _client.Dispose();
         await _factory.DisposeAsync();
-        await Task.WhenAll(_postgres.DisposeAsync().AsTask(), _rabbit.DisposeAsync().AsTask());
+        await _rabbit.DisposeAsync();
     }
 
     private static async Task IgnoreAlreadyClosedAsync(Func<Task> close)

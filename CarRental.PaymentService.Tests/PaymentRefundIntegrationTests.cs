@@ -1,8 +1,6 @@
 using CarRental.PaymentService.Data;
 using CarRental.Shared.Enums;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
-using Testcontainers.PostgreSql;
 using PaymentSvc = CarRental.PaymentService.Services.PaymentService;
 
 namespace CarRental.PaymentService.Tests;
@@ -13,39 +11,20 @@ namespace CarRental.PaymentService.Tests;
 [TestFixture]
 public class PaymentRefundIntegrationTests
 {
-    private PostgreSqlContainer _postgres = null!;
-    private string _connectionString = null!;
     private FakePaymentEventPublisher _events = null!;
-    private static int _dbCounter;
-
-    [OneTimeSetUp]
-    public async Task StartPostgres()
-    {
-        _postgres = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
-        await _postgres.StartAsync();
-    }
-
-    [OneTimeTearDown]
-    public async Task StopPostgres() => await _postgres.DisposeAsync();
 
     [SetUp]
     public async Task SetUp()
     {
-        // Hver test får sin egen tomme database.
-        _connectionString = new NpgsqlConnectionStringBuilder(_postgres.GetConnectionString())
-        {
-            Database = $"payment_test_{Interlocked.Increment(ref _dbCounter)}"
-        }.ConnectionString;
-
-        // Kører de rigtige migrations -> tester også at migrationerne virker.
-        await using var db = NewContext();
-        await db.Database.MigrateAsync();
+        // Hver test starter med tomme tabeller og id'er fra 1.
+        await using (var db = NewContext())
+            await db.Database.ExecuteSqlRawAsync("TRUNCATE TABLE payments, cancelled_bookings RESTART IDENTITY");
 
         _events = new FakePaymentEventPublisher();
     }
 
-    private PaymentDbContext NewContext() =>
-        new(new DbContextOptionsBuilder<PaymentDbContext>().UseNpgsql(_connectionString).Options);
+    // Fælles container og database for testprojektet (se TestDatabase).
+    private static PaymentDbContext NewContext() => TestDatabase.NewContext();
 
     private PaymentSvc NewService() => new(NewContext(), _events);
 

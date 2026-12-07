@@ -7,8 +7,6 @@ using HotChocolate;
 using HotChocolate.Execution;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Npgsql;
-using Testcontainers.PostgreSql;
 
 namespace CarRental.CarService.Tests;
 
@@ -21,20 +19,15 @@ namespace CarRental.CarService.Tests;
 [TestFixture]
 public class CarGraphQLIntegrationTests
 {
-    private PostgreSqlContainer _postgres = null!;
     private IRequestExecutor _graphql = null!;
     private ServiceProvider _services = null!;
 
     [OneTimeSetUp]
-    public async Task StartPostgresAndBuildSchema()
+    public async Task SeedAndBuildSchema()
     {
-        _postgres = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
-        await _postgres.StartAsync();
-
-        var connectionString = new NpgsqlConnectionStringBuilder(_postgres.GetConnectionString())
-        {
-            Database = "car_graphql_test"
-        }.ConnectionString;
+        // Fælles container (se TestDatabase). Tabellerne tømmes, så testdata er som ved opstart.
+        await TestDatabase.ClearAsync();
+        var connectionString = TestDatabase.ConnectionString;
 
         // Samme registreringer som Program.cs, bortset fra Ollama.
         var services = new ServiceCollection();
@@ -46,10 +39,9 @@ public class CarGraphQLIntegrationTests
         services.AddGraphQLServer().AddQueryType<CarQueries>();
         _services = services.BuildServiceProvider();
 
-        // Opret tabeller, indsæt de 10 testbiler og byg read-modellen, ligesom ved opstart.
+        // Indsæt testbilerne og byg read-modellen, ligesom ved opstart.
         await using (var db = await _services.GetRequiredService<IDbContextFactory<CarDbContext>>().CreateDbContextAsync())
         {
-            await db.Database.EnsureCreatedAsync();
             await CarSeedData.SeedAsync(db);
             await CarListingProjector.RebuildAsync(db);
         }
@@ -58,10 +50,9 @@ public class CarGraphQLIntegrationTests
     }
 
     [OneTimeTearDown]
-    public async Task StopPostgres()
+    public async Task DisposeServices()
     {
         await _services.DisposeAsync();
-        await _postgres.DisposeAsync();
     }
 
     // Sender en GraphQL-query og returnerer svaret som JSON (samme format som klienten får).
