@@ -1,11 +1,11 @@
 @page
-@model CarRental.Web.Pages.Staff.IndexModel
+@model CarRental.Web.Pages.Customers.IndexModel
 @{
-    ViewData["Title"] = "Personale";
+    ViewData["Title"] = "Kunder";
 }
 
 <section class="hero">
-    <h1>Personale</h1>
+    <h1>Kunder</h1>
     <p class="muted">Vælg en kunde for at se bookinger og registrere afhentning og aflevering.</p>
 </section>
 
@@ -31,7 +31,7 @@
                 @foreach (var c in Model.Customers)
                 {
                     <tr class="@(c.Id == Model.CustomerId ? "selected" : "")">
-                        <td><a asp-page="/Staff/Index" asp-route-customerId="@c.Id">@c.FullName</a><br /><span class="muted">@c.Email</span></td>
+                        <td><a asp-page="/Customers/Index" asp-route-customerId="@c.Id">@c.FullName</a><br /><span class="muted">@c.Email</span></td>
                         <td>@c.Age</td>
                         <td>@(c.IsEligibleToRent ? "Ja" : "Nej")</td>
                     </tr>

@@ -11,16 +11,21 @@ against several backend services.
 | `/` | Everyone | Front page with links depending on role | – |
 | `/Account/Login` | Everyone | Log in with email/password or **Google** (OpenID Connect) | REST → User Service |
 | `/Account/Register` | Everyone | Create a customer account (logged in right away) | REST → User Service |
-| `/Account/Profile` | Logged in | Profile; customers also see age, licence and whether they may rent | REST → User Service |
+| `/Account/Profile` | Logged in | Profile; customers see age, licence and whether they may rent, and can fill in / edit birth date and licence. New Google customers are sent here after login (`?complete=true`) | REST → User Service |
 | `/Cars` | Everyone | Search available cars (location, type, price, seats) and get **AI recommendations** | **GraphQL** → Car Service |
 | `/Bookings/Create?carId=` | Customer | Book a car. Sends an `Idempotency-Key`, so a double click gives one booking | REST → Booking Service, Car Service |
 | `/Payment?bookingId=&amount=` | Logged in | Pay for a booking (idempotent) and see payment status | REST → Payment Service |
 | `/Bookings` | Customer | My bookings: history, pay, cancel (a paid booking is refunded via the saga) | REST → Booking Service |
-| `/Staff` | Admin, Employee | Customer list, a customer's bookings, confirm / pick-up / return / cancel | REST → User Service, Booking Service |
-| `/Admin/Cars` | Admin | Fleet management: list all cars (also rented out), add, edit, remove (tombstone) | **GraphQL** + REST → Car Service |
+| `/Customers` | Admin, Employee | Customer list, a customer's bookings, confirm / pick-up / return / cancel | REST → User Service, Booking Service |
+| `/Admin/Cars` | Admin, Employee | Fleet: list all cars (also reserved, rented out and in maintenance). Only Admin can add, edit and remove (tombstone) | **GraphQL** + REST → Car Service |
+| `/Admin/Users` | Admin | List admins and employees, create a new admin or employee | REST → User Service |
 
 The menu only shows the pages the user's role can use, and the pages are protected with
 `[Authorize(Roles = ...)]` as well.
+
+A customer whose profile is missing birth date or licence (a new Google customer) gets a
+`profile_complete=false` claim in the login cookie. The layout then shows an "Udfyld profil"
+banner until the profile is filled in.
 
 ### A full workflow across services
 
@@ -28,7 +33,7 @@ The menu only shows the pages the user's role can use, and the pages are protect
 2. `/Bookings/Create` – REST: Booking Service checks the customer (User Service) and reserves the car (Car Service)
 3. `/Payment` – REST: Payment Service charges and publishes `payment.succeeded` → booking is confirmed (RabbitMQ)
 4. `/Bookings` – cancel → `booking.cancelled` → Payment Service refunds (`payment.refunded`)
-5. `/Staff` – employee registers pick-up and return of the car
+5. `/Customers` – employee registers pick-up and return of the car
 
 ## Authentication
 

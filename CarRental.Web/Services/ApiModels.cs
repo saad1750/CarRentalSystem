@@ -17,7 +17,10 @@ public record CarInfo(
 // Svar fra User Service (GET /api/v1/users og /api/v1/users/{id}).
 public record CustomerInfo(
     int Id, string FullName, string Email, DateTime DateOfBirth, string DriversLicenceNumber,
-    DateTime DriversLicenceExpiry, int Age, bool IsEligibleToRent);
+    DateTime DriversLicenceExpiry, int Age, bool IsEligibleToRent, bool ProfileComplete = true);
+
+// Svar fra User Service (GET/POST /api/v1/users/staff) – admins og medarbejdere.
+public record StaffInfo(int Id, string FullName, string Email, string Role, string? AssignedLocation);
 
 // Én side af en liste fra et API (bilsøgning via GraphQL carsPage, bookinghistorik via REST-headers).
 public record PagedList<T>(List<T> Items, int Page, int PageSize, int TotalCount, int TotalPages)

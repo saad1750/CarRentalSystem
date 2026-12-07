@@ -3,9 +3,9 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
-namespace CarRental.Web.Pages.Staff;
+namespace CarRental.Web.Pages.Customers;
 
-// Personale (Admin/Employee): se kunder og deres bookinger, bekræft afhentning og aflevering.
+// Kunder (kun Admin/Employee): se kunder og deres bookinger, bekræft afhentning og aflevering.
 [Authorize(Roles = "Admin,Employee")]
 public class IndexModel : PageModel
 {

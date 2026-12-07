@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using CarRental.Shared.DTOs;
+using CarRental.Shared.Enums;
 using CarRental.UserService.Auth;
 using CarRental.UserService.Data;
 using CarRental.UserService.Models;
@@ -19,28 +20,70 @@ public class UserService : IUserService
     }
 
     // Krav: registrering.
-    public async Task<Customer?> RegisterCustomerAsync(Customer customer, string plainTextPassword)
+    public async Task<Customer?> RegisterCustomerAsync(Customer customer, string plainTextPassword) =>
+        await AddUserAsync(customer, plainTextPassword) ? customer : null;
+
+    // Krav: admin opretter admin/medarbejder. Samme tabel og samme login som kunder –
+    // rollen bestemmes af klassen (Admin/Employee), så JWT'en får den rigtige rolle.
+    public async Task<User?> CreateStaffAsync(CreateStaffRequest request)
     {
-        customer.Email = NormalizeEmail(customer.Email);
+        User staff = request.Role.Trim().Equals(nameof(UserRole.Admin), StringComparison.OrdinalIgnoreCase)
+            ? new Admin()
+            : new Employee { AssignedLocation = request.AssignedLocation?.Trim() ?? string.Empty };
 
-        if (await _db.Users.AnyAsync(u => u.Email == customer.Email))
-            return null; // email allerede i brug
+        staff.FullName = request.FullName.Trim();
+        staff.Email = request.Email;
 
-        customer.PasswordHash = HashPassword(plainTextPassword);
-        _db.Customers.Add(customer);
+        return await AddUserAsync(staff, request.Password) ? staff : null;
+    }
+
+    public async Task<List<User>> GetAllStaffAsync() =>
+        await _db.Users.AsNoTracking()
+            .Where(u => u is Admin || u is Employee)
+            .OrderBy(u => u.FullName)
+            .ToListAsync();
+
+    // Krav: Google-kunder skal kunne udfylde fødselsdato og kørekort, så 21+/kørekort-tjekket kan godkende dem.
+    public async Task<Customer?> UpdateCustomerProfileAsync(int customerId, UpdateProfileRequest request)
+    {
+        var customer = await _db.Customers.FirstOrDefaultAsync(c => c.Id == customerId);
+        if (customer is null)
+            return null;
+
+        if (!string.IsNullOrWhiteSpace(request.FullName))
+            customer.FullName = request.FullName.Trim();
+
+        customer.DateOfBirth = request.DateOfBirth.Date;
+        customer.DriversLicenceNumber = request.DriversLicenceNumber.Trim();
+        customer.DriversLicenceExpiry = request.DriversLicenceExpiry.Date;
+
+        await _db.SaveChangesAsync();
+        return customer;
+    }
+
+    // Fælles for kunder og personale: unik email + BCrypt-hash. false = email allerede i brug.
+    private async Task<bool> AddUserAsync(User user, string plainTextPassword)
+    {
+        user.Email = NormalizeEmail(user.Email);
+
+        if (await _db.Users.AnyAsync(u => u.Email == user.Email))
+            return false;
+
+        user.PasswordHash = HashPassword(plainTextPassword);
+        _db.Users.Add(user);
 
         try
         {
             await _db.SaveChangesAsync();
+            return true;
         }
         catch (DbUpdateException)
         {
             // To samtidige registreringer med samme email: det unikke index i databasen
             // afviser den ene, selvom begge nåede forbi tjekket ovenfor.
-            return null;
+            _db.Entry(user).State = EntityState.Detached;
+            return false;
         }
-
-        return customer;
     }
 
     // Krav: login – én tabel for alle roller, så ét opslag er nok.

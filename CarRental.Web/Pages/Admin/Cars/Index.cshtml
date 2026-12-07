@@ -5,8 +5,15 @@
 }
 
 <section class="hero">
-    <h1>Flådestyring</h1>
-    <p class="muted">Tilføj, ret og fjern biler. Listen viser hele flåden – også reserverede, udlejede og biler på værksted.</p>
+    <h1>@(Model.CanEdit ? "Flådestyring" : "Flåde")</h1>
+    @if (Model.CanEdit)
+    {
+        <p class="muted">Tilføj, ret og fjern biler. Listen viser hele flåden – også reserverede, udlejede og biler på værksted.</p>
+    }
+    else
+    {
+        <p class="muted">Hele flåden – også reserverede, udlejede og biler på værksted. Kun admin kan ændre biler.</p>
+    }
 </section>
 
 @if (Model.Message is not null)
@@ -22,11 +29,16 @@
     <div class="alert alert-error">@Model.Error</div>
 }
 
-<div class="staff-grid">
+<div class="@(Model.CanEdit ? "staff-grid" : "")">
     <div class="card table-card">
         <h2>Biler (@Model.Cars.Count)</h2>
         <table class="table">
-            <thead><tr><th>#</th><th>Bil</th><th>Type</th><th>Pladser</th><th>Pris/dag</th><th>Lokation</th><th>Status</th><th></th></tr></thead>
+            <thead><tr><th>#</th><th>Bil</th><th>Type</th><th>Pladser</th><th>Pris/dag</th><th>Lokation</th><th>Status</th>
+                    @if (Model.CanEdit)
+                    {
+                        <th></th>
+                    }
+                </tr></thead>
             <tbody>
                 @foreach (var c in Model.Cars)
                 {
@@ -38,7 +50,9 @@
                         <td>@Labels.Kr(c.PricePerDay)</td>
                         <td>@c.Location</td>
                         <td><span class="status @(c.Status == CarStatus.Available ? "status-ok" : c.Status == CarStatus.InMaintenance ? "status-error" : "status-pending")">@Labels.CarStatus(c.Status)</span></td>
-                        <td class="actions">
+                        @if (Model.CanEdit)
+                        {
+                            <td class="actions">
                             <a class="btn btn-link btn-small" asp-page="/Admin/Cars/Edit" asp-route-id="@c.Id">Ret</a>
                             <form method="post" asp-page-handler="Delete" class="inline"
                                   onsubmit="return confirm('Fjern @c.Make @c.Model?');">
@@ -46,15 +60,19 @@
                                 <button type="submit" class="btn btn-danger btn-small">Fjern</button>
                             </form>
                         </td>
+                        }
                     </tr>
                 }
             </tbody>
         </table>
     </div>
 
-    <form method="post" asp-page-handler="Add" class="card">
-        <h2>Tilføj bil</h2>
-        <partial name="_CarFields" model="Model.Input" />
-        <button type="submit" class="btn btn-primary btn-block">Tilføj</button>
-    </form>
+    @if (Model.CanEdit)
+    {
+        <form method="post" asp-page-handler="Add" class="card">
+            <h2>Tilføj bil</h2>
+            <partial name="_CarFields" model="Model.Input" />
+            <button type="submit" class="btn btn-primary btn-block">Tilføj</button>
+        </form>
+    }
 </div>

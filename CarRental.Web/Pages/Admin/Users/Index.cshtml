@@ -1,0 +1,79 @@
+@page
+@model CarRental.Web.Pages.Admin.Users.IndexModel
+@{
+    ViewData["Title"] = "Brugere";
+}
+
+<section class="hero">
+    <h1>Admins og medarbejdere</h1>
+    <p class="muted">Opret nye admins og medarbejdere. Kunder opretter selv deres konto.</p>
+</section>
+
+@if (Model.Message is not null)
+{
+    <div class="alert alert-success">@Model.Message</div>
+}
+@if (Model.Error is not null)
+{
+    <div class="alert alert-error">@Model.Error</div>
+}
+
+<div class="staff-grid">
+    <div class="card table-card">
+        <h2>Personale (@Model.Staff.Count)</h2>
+        <table class="table">
+            <thead><tr><th>#</th><th>Navn</th><th>Email</th><th>Rolle</th><th>Lokation</th></tr></thead>
+            <tbody>
+                @foreach (var s in Model.Staff)
+                {
+                    <tr>
+                        <td>@s.Id</td>
+                        <td>@s.FullName</td>
+                        <td>@s.Email</td>
+                        <td><span class="role-badge">@s.Role</span></td>
+                        <td>@(string.IsNullOrWhiteSpace(s.AssignedLocation) ? "–" : s.AssignedLocation)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <form method="post" class="card" novalidate>
+        <h2>Opret bruger</h2>
+
+        @if (Model.CreateError is not null)
+        {
+            <div class="alert alert-error">@Model.CreateError</div>
+        }
+
+        <div class="field">
+            <label asp-for="Input.Role">Rolle</label>
+            <select asp-for="Input.Role">
+                <option value="Employee">Medarbejder</option>
+                <option value="Admin">Admin</option>
+            </select>
+        </div>
+        <div class="field">
+            <label asp-for="Input.FullName">Navn</label>
+            <input asp-for="Input.FullName" />
+            <span asp-validation-for="Input.FullName" class="field-error"></span>
+        </div>
+        <div class="field">
+            <label asp-for="Input.Email">Email</label>
+            <input asp-for="Input.Email" type="email" autocomplete="off" />
+            <span asp-validation-for="Input.Email" class="field-error"></span>
+        </div>
+        <div class="field">
+            <label asp-for="Input.Password">Kodeord</label>
+            <input asp-for="Input.Password" type="password" autocomplete="new-password" />
+            <span asp-validation-for="Input.Password" class="field-error"></span>
+        </div>
+        <div class="field">
+            <label asp-for="Input.AssignedLocation">Lokation (kun medarbejdere)</label>
+            <input asp-for="Input.AssignedLocation" placeholder="fx København" />
+            <span asp-validation-for="Input.AssignedLocation" class="field-error"></span>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block">Opret</button>
+    </form>
+</div>
