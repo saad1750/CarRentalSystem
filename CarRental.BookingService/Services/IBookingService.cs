@@ -2,6 +2,8 @@ using CarRental.BookingService.Models;
 
 namespace CarRental.BookingService.Services;
 
+// CQRS: kommandosiden af Booking Service. Alt der ændrer bookinger, inkl. sagaen
+// og håndtering af betalings-events. Forespørgsler ligger i Queries/IBookingQueries.
 public interface IBookingService
 {
     // Krav: booking af bil for en valgt periode.
@@ -14,9 +16,6 @@ public interface IBookingService
 
     // Krav: tjek om booking allerede findes.
     Task<bool> HasOverlappingBookingAsync(int customerId, int carId, DateTime startDate, DateTime endDate);
-
-    // Krav: se booking-historik.
-    Task<List<Booking>> GetBookingHistoryAsync(int customerId);
 
     // Kaldes når Payment Service melder gennemført betaling (payment.succeeded).
     // Commutative: giver samme slutresultat uanset rækkefølgen af betalings-events.
@@ -31,6 +30,9 @@ public interface IBookingService
 
     // Saga: prøver igen at frigive biler, hvor Car Service ikke svarede. Returnerer antal frigivet.
     Task<int> RetryCarReleasesAsync();
+
+    // Saga: sender booking.cancelled igen, hvor RabbitMQ ikke kunne nås. Returnerer antal sendt.
+    Task<int> RetryCancellationEventsAsync();
 
     // Personale-funktioner.
     Task<BookingResult> ConfirmPickupAsync(int bookingId);

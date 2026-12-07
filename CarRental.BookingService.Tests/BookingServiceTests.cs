@@ -1,5 +1,6 @@
 using CarRental.BookingService.Data;
 using CarRental.BookingService.Models;
+using CarRental.BookingService.Queries;
 using CarRental.BookingService.Services;
 using CarRental.Shared.DTOs;
 using CarRental.Shared.Enums;
@@ -16,6 +17,7 @@ public class BookingServiceTests
     private FakeUserServiceClient _users = null!;
     private FakeEventPublisher _events = null!;
     private BookingSvc _sut = null!;
+    private BookingQueries _queries = null!;
 
     private const int CustomerId = 1;
     private const int CarId = 1;
@@ -35,6 +37,10 @@ public class BookingServiceTests
         _events = new FakeEventPublisher();
         _options = options;
         _sut = new BookingSvc(new BookingDbContext(options), _cars, _users, _events);
+
+        // CQRS: læsesiden får sin egen DbContext over samme database, ligesom i API'et,
+        // hvor hver side får sin egen instans pr. request.
+        _queries = new BookingQueries(new BookingDbContext(options));
     }
 
     private DbContextOptions<BookingDbContext> _options = null!;
@@ -78,7 +84,7 @@ public class BookingServiceTests
         _cars.PricePerDay = 999m;
         _cars.Model = "Corolla Touring";
 
-        var stored = (await _sut.GetBookingHistoryAsync(CustomerId)).Single(b => b.Id == created.Booking!.Id);
+        var stored = (await _queries.GetCustomerHistoryAsync(CustomerId)).Single(b => b.Id == created.Booking!.Id);
         Assert.That(stored.PricePerDay, Is.EqualTo(400m));
         Assert.That(stored.TotalPrice, Is.EqualTo(1200m));
         Assert.That(stored.CarModel, Is.EqualTo("Corolla"));
@@ -111,7 +117,7 @@ public class BookingServiceTests
         Assert.That(second.IsReplay, Is.True);
         Assert.That(second.Booking!.Id, Is.EqualTo(first.Booking!.Id));
         Assert.That(_cars.Reserved, Has.Count.EqualTo(1));
-        Assert.That(await _sut.GetBookingHistoryAsync(CustomerId), Has.Count.EqualTo(1));
+        Assert.That(await _queries.GetCustomerHistoryAsync(CustomerId), Has.Count.EqualTo(1));
     }
 
     [Test]
@@ -503,6 +509,9 @@ public class BookingServiceTests
         Assert.That(booking.Status, Is.EqualTo(BookingStatus.Failed));
         Assert.That(booking.RefundRequired, Is.True);
         Assert.That(booking.PaidAt, Is.Not.Null);
+
+        // Payment Service får besked, så kunden får hele beløbet tilbage.
+        Assert.That(_events.Cancelled.Single().RefundAmount, Is.EqualTo(booking.TotalPrice));
     }
 
     [Test]
@@ -516,6 +525,45 @@ public class BookingServiceTests
         Assert.That(booking.Status, Is.EqualTo(BookingStatus.CancelledFree));
         Assert.That(booking.RefundRequired, Is.True);
         Assert.That(_events.Published, Is.Empty);
+
+        // Én gang ved annulleringen og én gang til, da betalingen alligevel kom.
+        Assert.That(_events.Cancelled, Has.Count.EqualTo(2));
+    }
+
+    // ---------- booking.cancelled må aldrig gå tabt ----------
+
+    [Test]
+    public async Task Cancel_RabbitMqDown_CancellationStillSucceedsAndEventIsRetried()
+    {
+        var booking = await NewBookingAsync();
+        _events.CancelSucceeds = false;
+
+        var result = await _sut.CancelBookingAsync(booking.Id);
+
+        Assert.That(result.Success, Is.True);
+        Assert.That(booking.Status, Is.EqualTo(BookingStatus.CancelledFree));
+        Assert.That(booking.CancellationEventPending, Is.True);
+        Assert.That(_events.Cancelled, Is.Empty);
+
+        // RabbitMQ er oppe igen, og BookingSagaWorker prøver igen.
+        _events.CancelSucceeds = true;
+        var sent = await _sut.RetryCancellationEventsAsync();
+
+        Assert.That(sent, Is.EqualTo(1));
+        Assert.That(booking.CancellationEventPending, Is.False);
+        Assert.That(_events.Cancelled.Single().RefundAmount, Is.EqualTo(booking.TotalPrice));
+    }
+
+    [Test]
+    public async Task Cancel_EventSent_NothingLeftToRetry()
+    {
+        var booking = await NewBookingAsync();
+
+        await _sut.CancelBookingAsync(booking.Id);
+
+        Assert.That(booking.CancellationEventPending, Is.False);
+        Assert.That(await _sut.RetryCancellationEventsAsync(), Is.EqualTo(0));
+        Assert.That(_events.Cancelled, Has.Count.EqualTo(1));
     }
 
     [Test]
@@ -531,6 +579,83 @@ public class BookingServiceTests
         Assert.That(booking.Status, Is.EqualTo(BookingStatus.Confirmed));
         Assert.That(_cars.Released, Has.Count.EqualTo(1));
         Assert.That(_events.Published, Has.Count.EqualTo(1));
+    }
+
+    // ---------- CQRS: læsesiden (BookingQueries) ----------
+
+    [Test]
+    public async Task Queries_GetBooking_ReturnsReadModelWithCalculatedFields()
+    {
+        var booking = await NewBookingAsync();
+
+        var view = await _queries.GetBookingAsync(booking.Id);
+
+        Assert.That(view, Is.Not.Null);
+        Assert.That(view!.CarModel, Is.EqualTo("Corolla"));
+        Assert.That(view.DurationInDays, Is.EqualTo(2));
+        Assert.That(view.TotalPrice, Is.EqualTo(800m));
+        Assert.That(view.CanBeCancelled, Is.True);
+        Assert.That(view.RefundAmount, Is.Null); // ikke annulleret
+    }
+
+    [Test]
+    public async Task Queries_GetBooking_UnknownId_ReturnsNull()
+    {
+        Assert.That(await _queries.GetBookingAsync(999), Is.Null);
+    }
+
+    [Test]
+    public async Task Queries_SeeCommandsWhenTheyAreSaved()
+    {
+        var booking = await NewBookingAsync();
+
+        await _sut.CancelBookingAsync(booking.Id);
+        var view = await _queries.GetBookingAsync(booking.Id);
+
+        Assert.That(view!.Status, Is.EqualTo(BookingStatus.CancelledFree));
+        Assert.That(view.RefundAmount, Is.EqualTo(800m));
+        Assert.That(view.CanBeCancelled, Is.False);
+    }
+
+    [Test]
+    public async Task Queries_CustomerHistory_OnlyThatCustomerNewestFirst()
+    {
+        var first = await NewBookingAsync(carId: 1);
+        var second = await NewBookingAsync(carId: 2);
+        await _sut.CreateBookingAsync(customerId: 2, carId: 3, DateTime.UtcNow.AddDays(10), DateTime.UtcNow.AddDays(12));
+
+        var history = await _queries.GetCustomerHistoryAsync(CustomerId);
+
+        Assert.That(history.Select(b => b.Id), Is.EqualTo(new[] { second.Id, first.Id }));
+    }
+
+    [Test]
+    public async Task Queries_Search_FiltersByStatusAndCar()
+    {
+        var pending = await NewBookingAsync(carId: 1);
+        var confirmed = await NewBookingAsync(carId: 2);
+        await _sut.ConfirmBookingAsync(confirmed.Id, paymentId: 1);
+
+        var pendingOnly = await _queries.SearchAsync(new BookingFilter(Status: BookingStatus.Pending));
+        var carTwo = await _queries.SearchAsync(new BookingFilter(CarId: 2));
+
+        Assert.That(pendingOnly.Select(b => b.Id), Is.EqualTo(new[] { pending.Id }));
+        Assert.That(carTwo.Select(b => b.Id), Is.EqualTo(new[] { confirmed.Id }));
+    }
+
+    [Test]
+    public async Task Queries_Search_FiltersByPeriodAndPages()
+    {
+        var early = (await _sut.CreateBookingAsync(CustomerId, 1, DateTime.UtcNow.AddDays(5), DateTime.UtcNow.AddDays(7))).Booking!;
+        var late = (await _sut.CreateBookingAsync(CustomerId, 2, DateTime.UtcNow.AddDays(30), DateTime.UtcNow.AddDays(32))).Booking!;
+
+        var inPeriod = await _queries.SearchAsync(new BookingFilter(From: DateTime.UtcNow.AddDays(25), To: DateTime.UtcNow.AddDays(40)));
+        var pageOne = await _queries.SearchAsync(new BookingFilter(PageSize: 1));
+        var pageTwo = await _queries.SearchAsync(new BookingFilter(Page: 2, PageSize: 1));
+
+        Assert.That(inPeriod.Select(b => b.Id), Is.EqualTo(new[] { late.Id }));
+        Assert.That(pageOne.Single().Id, Is.EqualTo(late.Id));   // nyeste start først
+        Assert.That(pageTwo.Single().Id, Is.EqualTo(early.Id));
     }
 }
 
@@ -605,8 +730,14 @@ public class FakeEventPublisher : IEventPublisher
         return Task.CompletedTask;
     }
 
+    // Sæt til false for at simulere, at RabbitMQ er nede.
+    public bool CancelSucceeds { get; set; } = true;
+
     public Task PublishBookingCancelledAsync(BookingCancelledEvent bookingCancelled)
     {
+        if (!CancelSucceeds)
+            throw new InvalidOperationException("RabbitMQ is down");
+
         Cancelled.Add(bookingCancelled);
         return Task.CompletedTask;
     }

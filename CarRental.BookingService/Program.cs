@@ -1,5 +1,6 @@
 using CarRental.BookingService.Data;
 using CarRental.BookingService.Messaging;
+using CarRental.BookingService.Queries;
 using CarRental.BookingService.Services;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -53,7 +54,9 @@ builder.Services.AddDbContext<BookingDbContext>(options =>
         npgsql => npgsql.EnableRetryOnFailure()));
 
 // Scoped: én DbContext pr. request (og pr. RabbitMQ-besked, se PaymentEventsConsumer).
+// CQRS: kommandoer (IBookingService) og forespørgsler (IBookingQueries) er adskilt.
 builder.Services.AddScoped<IBookingService, CarRental.BookingService.Services.BookingService>();
+builder.Services.AddScoped<IBookingQueries, BookingQueries>();
 builder.Services.AddSingleton<ICarServiceClient, CarServiceClient>();
 builder.Services.AddSingleton<IUserServiceClient, UserServiceClient>();
 

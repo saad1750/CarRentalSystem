@@ -1,11 +1,15 @@
+using CarRental.BookingService.Auth;
+using CarRental.BookingService.Queries;
 using CarRental.BookingService.Services;
 using CarRental.Shared.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.IdentityModel.JsonWebTokens;
 
 namespace CarRental.BookingService.Controllers;
 
+// CQRS: kommandosiden af REST-API'et. Alt der ændrer en booking går gennem
+// IBookingService. Forespørgsler (GET) ligger i BookingQueriesController.
+//
 // Adgang (JWT fra User Service):
 //  - alle endpoints kræver login
 //  - en kunde må kun oprette og se bookinger for sig selv; Admin/Employee må alle
@@ -20,11 +24,13 @@ public class BookingController : ControllerBase
     private const string StaffRoles = nameof(UserRole.Admin) + "," + nameof(UserRole.Employee);
 
     private readonly IBookingService _bookingService;
+    private readonly IBookingQueries _queries;
 
     // Sat op via DI i Program.cs.
-    public BookingController(IBookingService bookingService)
+    public BookingController(IBookingService bookingService, IBookingQueries queries)
     {
         _bookingService = bookingService;
+        _queries = queries;
     }
 
     public record CreateBookingRequest(int CustomerId, int CarId, DateTime StartDate, DateTime EndDate);
@@ -37,7 +43,7 @@ public class BookingController : ControllerBase
         CreateBookingRequest request,
         [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey)
     {
-        if (!IsSelfOrStaff(request.CustomerId))
+        if (!User.IsSelfOrStaff(request.CustomerId))
             return Forbid();
 
         if (idempotencyKey is not null && (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Length > 100))
@@ -52,15 +58,22 @@ public class BookingController : ControllerBase
         if (result.IsReplay)
             Response.Headers["Idempotent-Replayed"] = "true";
 
-        return result.Success ? Ok(result.Booking) : BadRequest(result.Error);
+        return ToResponse(result);
     }
 
     // Krav: annullering af booking.
     [HttpPost("{bookingId:int}/cancel")]
     public async Task<IActionResult> CancelBooking(int bookingId)
     {
+        // En kunde må kun annullere sine egne bookinger.
+        var booking = await _queries.GetBookingAsync(bookingId);
+        if (booking is null)
+            return NotFound();
+        if (!User.IsSelfOrStaff(booking.CustomerId))
+            return Forbid();
+
         var result = await _bookingService.CancelBookingAsync(bookingId);
-        return result.Success ? Ok(result.Booking) : BadRequest(result.Error);
+        return ToResponse(result);
     }
 
     // Kaldes af Payment Service efter vellykket betaling.
@@ -69,18 +82,7 @@ public class BookingController : ControllerBase
     public async Task<IActionResult> ConfirmBooking(int bookingId)
     {
         var result = await _bookingService.ConfirmBookingAsync(bookingId);
-        return result.Success ? Ok(result.Booking) : BadRequest(result.Error);
-    }
-
-    // Krav: booking-historik.
-    [HttpGet("history/{customerId:int}")]
-    public async Task<IActionResult> GetHistory(int customerId)
-    {
-        if (!IsSelfOrStaff(customerId))
-            return Forbid();
-
-        var history = await _bookingService.GetBookingHistoryAsync(customerId);
-        return Ok(history);
+        return ToResponse(result);
     }
 
     // Personale: bekræft afhentning.
@@ -89,7 +91,7 @@ public class BookingController : ControllerBase
     public async Task<IActionResult> ConfirmPickup(int bookingId)
     {
         var result = await _bookingService.ConfirmPickupAsync(bookingId);
-        return result.Success ? Ok(result.Booking) : BadRequest(result.Error);
+        return ToResponse(result);
     }
 
     // Personale: registrer aflevering.
@@ -98,15 +100,13 @@ public class BookingController : ControllerBase
     public async Task<IActionResult> RegisterReturn(int bookingId)
     {
         var result = await _bookingService.RegisterReturnAsync(bookingId);
-        return result.Success ? Ok(result.Booking) : BadRequest(result.Error);
+        return ToResponse(result);
     }
 
-    // En kunde (sub-claim i JWT) må kun handle på egne vegne; Admin/Employee må alle.
-    private bool IsSelfOrStaff(int customerId)
-    {
-        if (User.IsInRole(nameof(UserRole.Admin)) || User.IsInRole(nameof(UserRole.Employee)))
-            return true;
-
-        return User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value == customerId.ToString();
-    }
+    // Kommandoer svarer med læsemodellen (BookingView), så sagaens interne felter
+    // (fx CarReleasePending) ikke bliver en del af API'et.
+    private IActionResult ToResponse(BookingResult result) =>
+        result.Success && result.Booking is not null
+            ? Ok(BookingView.From(result.Booking))
+            : BadRequest(result.Error);
 }

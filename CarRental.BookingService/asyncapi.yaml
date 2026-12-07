@@ -231,6 +231,10 @@ operations:
       refundAmount is the total price minus the cancellation fee (0 % or 25 %).
       Sent even if the booking is not paid yet: Payment Service remembers the
       cancellation and refunds a payment that arrives later (commutative).
+      Also sent when a payment arrives for a booking that can no longer go ahead
+      (cancelled, or failed and the car was taken), so the customer is refunded.
+      If RabbitMQ is down, the booking is marked CancellationEventPending and
+      BookingSagaWorker publishes the event again, so a refund is never lost.
     tags:
       - name: booking-service
     bindings:
