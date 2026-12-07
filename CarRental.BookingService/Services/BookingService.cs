@@ -79,7 +79,7 @@ public class BookingService : IBookingService
         var car = await _carServiceClient.GetCarDetailsAsync(carId);
 
         // Krav: først-til-mølle, aldrig double booking — atomisk hos Car Service.
-        var reserved = await _carServiceClient.TryReserveAsync(carId);
+        var reserved = await _carServiceClient.TryReserveAsync(carId, startDate, endDate);
         if (!reserved)
         {
             // Kom samme request to gange samtidig, kan den første lige have reserveret
@@ -91,7 +91,7 @@ public class BookingService : IBookingService
                     return previous;
             }
 
-            return new BookingResult(false, "Car was just reserved by another customer.", null);
+            return new BookingResult(false, "Car was just booked by another customer for this period.", null);
         }
 
         // Saga trin 1 er gennemført: bilen er reserveret. Nu venter bookingen på betaling.
@@ -138,7 +138,7 @@ public class BookingService : IBookingService
         {
             // Kompensation: bilen er reserveret i Car Service, men bookingen blev ikke
             // gemt (fx databasen er nede). Frigiv bilen, så den ikke er låst for evigt.
-            await _carServiceClient.ReleaseAsync(carId);
+            await _carServiceClient.ReleaseAsync(carId, startDate, endDate);
             throw;
         }
 
@@ -178,7 +178,6 @@ public class BookingService : IBookingService
             startDate < b.EndDate && endDate > b.StartDate);
     }
 
-    // Krav: booking-historik.
     // ---------- Commutative handlers for betalings-events ----------
     // RabbitMQ kan levere events to gange og i forkert rækkefølge, fx payment.failed
     // fra et første betalingsforsøg efter payment.succeeded fra et andet, eller en
@@ -226,7 +225,7 @@ public class BookingService : IBookingService
                     booking.CarReleasePending = false;
                     confirmedNow = true;
                 }
-                else if (await _carServiceClient.TryReserveAsync(booking.CarId))
+                else if (await _carServiceClient.TryReserveAsync(booking.CarId, booking.StartDate, booking.EndDate))
                 {
                     confirmedNow = true;
                 }
@@ -372,7 +371,7 @@ public class BookingService : IBookingService
     private async Task<bool> TryReleaseCarAsync(Booking booking)
     {
         booking.CarReleasePending = true;
-        if (!await _carServiceClient.ReleaseAsync(booking.CarId))
+        if (!await _carServiceClient.ReleaseAsync(booking.CarId, booking.StartDate, booking.EndDate))
         {
             await _db.SaveChangesAsync();
             return false;
@@ -385,11 +384,15 @@ public class BookingService : IBookingService
 
     // Krav: gratis annullering op til 48 timer før, ellers 25% gebyr,
     // og ingen annullering efter afhentning.
-    public async Task<BookingResult> CancelBookingAsync(int bookingId)
+    public async Task<BookingResult> CancelBookingAsync(int bookingId, int? requestedByCustomerId = null)
     {
         var booking = await _db.Bookings.FirstOrDefaultAsync(b => b.Id == bookingId);
         if (booking is null)
             return new BookingResult(false, "Booking not found.", null);
+
+        // Security: en kunde må kun annullere sine egne bookinger.
+        if (requestedByCustomerId is not null && booking.CustomerId != requestedByCustomerId)
+            return new BookingResult(false, "You can only cancel your own bookings.", null, IsForbidden: true);
 
         if (!booking.CanBeCancelled)
             return new BookingResult(false, "Booking cannot be cancelled after pickup.", null);

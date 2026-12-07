@@ -6,16 +6,17 @@ using System.Text;
 using System.Text.Json;
 using CarRental.PaymentService.Data;
 using CarRental.PaymentService.Models;
+using CarRental.PaymentService.Services;
 using CarRental.Shared.Enums;
 using CarRental.Shared.Events;
 using CarRental.Shared.Messaging;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using RabbitMQ.Client;
-using Testcontainers.PostgreSql;
 using Testcontainers.RabbitMq;
 
 namespace CarRental.PaymentService.Tests;
@@ -39,7 +40,10 @@ public class PaymentApiIntegrationTests
     private const string JwtAudience = "CarRental";
     private const string JwtKey = "integration-test-key-mindst-32-tegn-lang!!";
 
-    private PostgreSqlContainer _postgres = null!;
+    // Booking Service køres ikke i denne test. I stedet svarer en fake: alle bookinger er "Ok",
+    // undtagen dem en test selv sætter til NotFound/WrongAmount/Unavailable.
+    private readonly FakeBookingClient _bookings = new();
+
     private RabbitMqContainer _rabbit = null!;
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
@@ -55,15 +59,15 @@ public class PaymentApiIntegrationTests
     [OneTimeSetUp]
     public async Task StartContainersAndService()
     {
-        _postgres = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
+        // PostgreSQL er den fælles container for testprojektet (se TestDatabase); RabbitMQ startes her.
         _rabbit = new RabbitMqBuilder().WithImage("rabbitmq:3.13-alpine").Build();
-        await Task.WhenAll(_postgres.StartAsync(), _rabbit.StartAsync());
+        await _rabbit.StartAsync();
 
         // Payment Service startes med indstillinger, der peger på test-containerne
         // i stedet for appsettings.json / docker-compose.
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
-            builder.UseSetting("ConnectionStrings:Default", _postgres.GetConnectionString());
+            builder.UseSetting("ConnectionStrings:Default", TestDatabase.ConnectionString);
             builder.UseSetting("Database:SeedTestData", "false");
             builder.UseSetting("RabbitMQ:Host", _rabbit.Hostname);
             builder.UseSetting("RabbitMQ:Port", _rabbit.GetMappedPublicPort(5672).ToString());
@@ -72,6 +76,7 @@ public class PaymentApiIntegrationTests
             builder.UseSetting("Jwt:Issuer", JwtIssuer);
             builder.UseSetting("Jwt:Audience", JwtAudience);
             builder.UseSetting("Jwt:Key", JwtKey);
+            builder.ConfigureTestServices(services => services.AddSingleton<IBookingClient>(_bookings));
         });
         _client = _factory.CreateClient(); // starter servicen og kører migrations
         _client.DefaultRequestHeaders.Authorization =
@@ -96,7 +101,7 @@ public class PaymentApiIntegrationTests
         await IgnoreAlreadyClosedAsync(() => _rabbitConnection.DisposeAsync().AsTask());
         _client.Dispose();
         await _factory.DisposeAsync();
-        await Task.WhenAll(_postgres.DisposeAsync().AsTask(), _rabbit.DisposeAsync().AsTask());
+        await _rabbit.DisposeAsync();
     }
 
     private static async Task IgnoreAlreadyClosedAsync(Func<Task> close)
@@ -242,6 +247,72 @@ public class PaymentApiIntegrationTests
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
     }
 
+    // ---------- Security: beløbet tjekkes mod Booking Service ----------
+
+    [Test]
+    public async Task Post_AmountNotMatchingBookingPrice_Returns400_AndNothingIsSaved()
+    {
+        var bookingId = NewBookingId();
+        _bookings.Answers[bookingId] = BookingCheck.WrongAmount; // fx 1 kr. i stedet for 1.197 kr.
+
+        var response = await _client.PostAsJsonAsync(Route, new { bookingId, amount = 1m });
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        Assert.That(await PaymentsInDatabaseAsync(bookingId), Is.Empty);
+        Assert.That(await ReceiveEventAsync(TimeSpan.FromSeconds(2)), Is.Null);
+    }
+
+    [Test]
+    public async Task Post_OtherCustomersBooking_Returns404_AndNothingIsSaved()
+    {
+        var bookingId = NewBookingId();
+        _bookings.Answers[bookingId] = BookingCheck.NotFound;
+
+        var response = await _client.PostAsJsonAsync(Route, new { bookingId, amount = 500m });
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+        Assert.That(await PaymentsInDatabaseAsync(bookingId), Is.Empty);
+    }
+
+    [Test]
+    public async Task Post_BookingServiceDown_Returns503_AndNothingIsSaved()
+    {
+        var bookingId = NewBookingId();
+        _bookings.Answers[bookingId] = BookingCheck.Unavailable;
+
+        var response = await _client.PostAsJsonAsync(Route, new { bookingId, amount = 500m });
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
+        Assert.That(await PaymentsInDatabaseAsync(bookingId), Is.Empty);
+    }
+
+    // ---------- Betalingsstatus for personalets overblik ----------
+
+    [Test]
+    public async Task GetByBookings_AsEmployee_ReturnsLatestPaymentPerBooking()
+    {
+        var bookingId = NewBookingId();
+        await _client.PostAsJsonAsync(Route, new { bookingId, amount = 650m });
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"{Route}?bookingId={bookingId}&bookingId=999999");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer",
+            CreateToken(JwtKey, DateTime.UtcNow.AddMinutes(30), role: "Employee"));
+        var response = await _client.SendAsync(request);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var payments = await response.Content.ReadFromJsonAsync<List<Payment>>(Json);
+        Assert.That(payments!.Select(p => p.BookingId), Is.EqualTo(new[] { bookingId }));
+    }
+
+    [Test]
+    public async Task GetByBookings_AsCustomer_Returns403()
+    {
+        // _client sender et kunde-token.
+        var response = await _client.GetAsync($"{Route}?bookingId=1");
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+    }
+
     // ---------- Security: authentication (JWT) ----------
 
     [Test]
@@ -286,7 +357,7 @@ public class PaymentApiIntegrationTests
     // ---------- Hjælpemetoder ----------
 
     // Laver et token på samme måde som User Service (JwtTokenService).
-    private static string CreateToken(string key, DateTime expires)
+    private static string CreateToken(string key, DateTime expires, string role = "Customer")
     {
         var descriptor = new SecurityTokenDescriptor
         {
@@ -301,7 +372,7 @@ public class PaymentApiIntegrationTests
             {
                 new Claim(JwtRegisteredClaimNames.Sub, "1"),
                 new Claim("name", "Test Kunde"),
-                new Claim("role", "Customer")
+                new Claim("role", role)
             })
         };
         return new JsonWebTokenHandler().CreateToken(descriptor);
@@ -349,4 +420,14 @@ public class PaymentApiIntegrationTests
         }
         return null;
     }
+}
+
+// Erstatter det rigtige REST-kald til Booking Service i integrationstestene.
+public class FakeBookingClient : IBookingClient
+{
+    public System.Collections.Concurrent.ConcurrentDictionary<int, BookingCheck> Answers { get; } = new();
+
+    public Task<BookingCheck> CheckAsync(int bookingId, decimal amount, string customerId, string? authorization,
+        CancellationToken ct = default) =>
+        Task.FromResult(Answers.TryGetValue(bookingId, out var answer) ? answer : BookingCheck.Ok);
 }

@@ -61,18 +61,22 @@ public class BookingController : ControllerBase
         return ToResponse(result);
     }
 
-    // Krav: annullering af booking.
+    // Krav: annullering af booking. En kunde må kun annullere sine egne; Admin/Employee må alle.
     [HttpPost("{bookingId:int}/cancel")]
     public async Task<IActionResult> CancelBooking(int bookingId)
     {
-        // En kunde må kun annullere sine egne bookinger.
+        // En kunde må kun annullere sine egne bookinger (404 hvis den ikke findes, 403 hvis det er en andens).
         var booking = await _queries.GetBookingAsync(bookingId);
         if (booking is null)
             return NotFound();
         if (!User.IsSelfOrStaff(booking.CustomerId))
             return Forbid();
 
-        var result = await _bookingService.CancelBookingAsync(bookingId);
+        // Booking Service tjekker også selv ejeren (forsvar i dybden), hvis den kaldes af en kunde.
+        int? requestedBy = User.IsStaff() ? null : booking.CustomerId;
+        var result = await _bookingService.CancelBookingAsync(bookingId, requestedBy);
+        if (result.IsForbidden)
+            return Forbid();
         return ToResponse(result);
     }
 

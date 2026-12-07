@@ -11,7 +11,10 @@ public sealed record CarSearchCriteria(
     CarType? Type = null,
     decimal? MaxPricePerDay = null,
     int? MinPassengers = null,
-    bool OnlyAvailable = true);
+    bool OnlyAvailable = true,
+    DateTime? From = null,
+    DateTime? To = null,
+    string? Sort = null);
 
 // CQRS query-side: læser KUN fra read-modellen og ændrer aldrig noget.
 public interface ICarQueryService
@@ -42,7 +45,7 @@ public class CarQueryService : ICarQueryService
     public async Task<List<CarListing>> SearchAsync(CarSearchCriteria criteria, CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        return await Filter(db.CarListings.AsNoTracking(), criteria)
+        return await Filter(db, db.CarListings.AsNoTracking(), criteria)
             .OrderBy(l => l.PricePerDay).ThenBy(l => l.CarId)
             .ToListAsync(ct);
     }
@@ -55,11 +58,10 @@ public class CarQueryService : ICarQueryService
         (page, pageSize) = PagedResult<CarListing>.Normalize(page, pageSize);
 
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        var query = Filter(db.CarListings.AsNoTracking(), criteria);
+        var query = Filter(db, db.CarListings.AsNoTracking(), criteria);
 
         var total = await query.CountAsync(ct);
-        var items = await query
-            .OrderBy(l => l.PricePerDay).ThenBy(l => l.CarId)
+        var items = await Order(query, criteria.Sort)
             .Skip(PagedResult<CarListing>.Skip(page, pageSize))
             .Take(pageSize)
             .ToListAsync(ct);
@@ -67,7 +69,16 @@ public class CarQueryService : ICarQueryService
         return new PagedResult<CarListing> { Items = items, Page = page, PageSize = pageSize, TotalCount = total };
     }
 
-    private static IQueryable<CarListing> Filter(IQueryable<CarListing> query, CarSearchCriteria criteria)
+    // Sortering sker i databasen før sidevisningen, så side 2 fortsætter hvor side 1 slap.
+    // Ukendt eller tom værdi = billigste først. CarId til sidst giver en fast rækkefølge.
+    internal static IQueryable<CarListing> Order(IQueryable<CarListing> query, string? sort) => sort switch
+    {
+        "price-desc" => query.OrderByDescending(l => l.PricePerDay).ThenBy(l => l.CarId),
+        "seats" => query.OrderByDescending(l => l.PassengerCapacity).ThenBy(l => l.PricePerDay).ThenBy(l => l.CarId),
+        _ => query.OrderBy(l => l.PricePerDay).ThenBy(l => l.CarId)
+    };
+
+    private static IQueryable<CarListing> Filter(CarDbContext db, IQueryable<CarListing> query, CarSearchCriteria criteria)
     {
         if (criteria.OnlyAvailable)
             query = query.Where(l => l.IsAvailable);
@@ -86,6 +97,15 @@ public class CarQueryService : ICarQueryService
 
         if (criteria.MinPassengers.HasValue)
             query = query.Where(l => l.PassengerCapacity >= criteria.MinPassengers.Value);
+
+        // Krav: søg på dato. Biler med en reservation, der overlapper perioden, er ikke ledige.
+        // Uden periode vises alle biler i drift (de kan stadig være booket på andre datoer).
+        if (criteria.From is { } fromDate && criteria.To is { } toDate && toDate > fromDate)
+        {
+            var from = Services.CarService.ToUtc(fromDate);
+            var to = Services.CarService.ToUtc(toDate);
+            query = query.Where(l => !db.CarReservations.Any(r => r.CarId == l.CarId && r.StartDate < to && r.EndDate > from));
+        }
 
         return query;
     }

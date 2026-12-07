@@ -1,83 +1,223 @@
 @page
 @model CarRental.Web.Pages.Payment.IndexModel
+@using CarRental.Web.Services
 @{
-    ViewData["Title"] = "Betaling";
+    ViewData["Title"] = Model.IsPaid ? "Booking bekræftet" : "Betaling";
 }
 
-<section class="hero">
-    <h1>Betaling</h1>
-    <p class="muted">Betal for din booking. Trykker du to gange, bliver du kun trukket én gang.</p>
-</section>
+@if (Model.Booking is null)
+{
+    <section class="hero">
+        <h1>Betaling</h1>
+        <p class="muted">Her finder du de bookinger, der mangler at blive betalt.</p>
+    </section>
 
-<div class="payment-grid">
-    <div class="card">
-        <h2>Betal booking</h2>
+    @if (Model.Error is not null)
+    {
+        <div class="alert alert-error">@Model.Error</div>
+    }
 
-        @if (Model.Error is not null)
-        {
-            <div class="alert alert-error">@Model.Error</div>
-        }
+    @if (Model.Unpaid.Count == 0)
+    {
+        <div class="empty-state">
+            @Icons.Check
+            <h3>Alt er betalt</h3>
+            <p class="muted">Du har ingen bookinger, der mangler betaling.</p>
+            <a class="btn btn-outline-gold" asp-page="/Bookings/Index">Se mine bookinger</a>
+        </div>
+    }
+    else
+    {
+        <div class="card table-card">
+            <table class="table">
+                <thead>
+                    <tr><th>#</th><th>Bil</th><th>Periode</th><th>Pris</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var b in Model.Unpaid)
+                    {
+                        <tr>
+                            <td>@b.Id</td>
+                            <td>@b.CarMake @b.CarModel</td>
+                            <td>@b.StartDate.ToLocalTime().ToString("dd-MM-yyyy") – @b.EndDate.ToLocalTime().ToString("dd-MM-yyyy")</td>
+                            <td>@Labels.Kr2(b.TotalPrice)</td>
+                            <td><a class="btn btn-primary btn-small" asp-page="/Payment/Index" asp-route-bookingId="@b.Id">Betal</a></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+else
+{
+    var booking = Model.Booking;
+    var carName = $"{booking.CarMake} {booking.CarModel}".Trim();
+    var period = $"{booking.StartDate.ToLocalTime():dd-MM-yyyy} – {booking.EndDate.ToLocalTime():dd-MM-yyyy}";
 
-        <form method="post" id="pay-form">
-            <input type="hidden" asp-for="Input.IdempotencyKey" />
+    if (Model.IsPaid && Model.Result is { } paid)
+    {
+        @* ---------- Trin 4: bekræftelse ---------- *@
+        <partial name="_Steps" model="4" />
 
-            <div class="field">
-                <label asp-for="Input.BookingId">Booking-nummer</label>
-                <input asp-for="Input.BookingId" type="number" min="1" />
-                <span asp-validation-for="Input.BookingId" class="field-error"></span>
-            </div>
-
-            <div class="field">
-                <label asp-for="Input.Amount">Beløb (kr.)</label>
-                <input asp-for="Input.Amount" type="number" step="0.01" min="0.01" />
-                <span asp-validation-for="Input.Amount" class="field-error"></span>
-            </div>
-
-            <div class="button-row">
-                <button type="submit" class="btn btn-primary" id="pay-button">Betal</button>
-                <button type="submit" class="btn btn-link" asp-page-handler="Status" formnovalidate>Se status</button>
-            </div>
-        </form>
-    </div>
-
-    <div class="card">
-        <h2>Kvittering</h2>
-
-        @if (Model.Result is { } p)
-        {
-            var (text, css) = CarRental.Web.Pages.Payment.IndexModel.Describe(p.Status);
-            <p><span class="status @css">@text</span></p>
-            <dl class="receipt">
-                <dt>Betalings-id</dt><dd>@p.Id</dd>
-                <dt>Booking</dt><dd>@p.BookingId</dd>
-                <dt>Beløb</dt><dd>@p.Amount.ToString("N2") kr.</dd>
-                <dt>Oprettet</dt><dd>@p.CreatedAt.ToLocalTime().ToString("dd-MM-yyyy HH:mm")</dd>
-                @if (p.FailureReason is not null)
+        <div class="confirm-card">
+            <div class="confirm-icon @(Model.AwaitingConfirmation ? "is-pending" : "")">
+                @if (Model.AwaitingConfirmation)
                 {
-                    <dt>Årsag</dt><dd>@p.FailureReason</dd>
+                    <span class="spinner" aria-hidden="true"></span>
                 }
-                @if (p.RefundedAmount is not null)
+                else
                 {
-                    <dt>Refunderet</dt><dd>@p.RefundedAmount.Value.ToString("N2") kr.</dd>
-                    <dt>Refunderet den</dt><dd>@p.RefundedAt?.ToLocalTime().ToString("dd-MM-yyyy HH:mm")</dd>
+                    @Icons.Check
+                }
+            </div>
+
+            @if (Model.AwaitingConfirmation)
+            {
+                <h1>Betalingen er modtaget</h1>
+                <p class="muted" role="status">Vi bekræfter din booking – det tager kun et øjeblik...</p>
+            }
+            else if (booking.Status is BookingStatus.Confirmed or BookingStatus.PickedUp or BookingStatus.Completed)
+            {
+                <h1>Tak for din booking!</h1>
+                <p class="muted" role="status">Din @carName er reserveret. Du modtager en bekræftelse på mail.</p>
+            }
+            else
+            {
+                var (statusText, _) = Labels.BookingStatus(booking.Status);
+                <h1>Booking @booking.Id</h1>
+                <p class="muted" role="status">Status: @statusText</p>
+            }
+
+            <dl class="receipt confirm-receipt">
+                <dt>Bookingnummer</dt><dd>@booking.Id</dd>
+                <dt>Bil</dt><dd>@carName</dd>
+                <dt>Periode</dt><dd>@period</dd>
+                @if (booking.PickupLocation is not null)
+                {
+                    <dt>Afhentning</dt><dd>@booking.PickupLocation, kl. 10:00</dd>
+                }
+                <dt>Betalt</dt><dd>@Labels.Kr2(paid.Amount)</dd>
+                <dt>Betalings-id</dt><dd>@paid.Id</dd>
+                @if (paid.RefundedAmount is not null)
+                {
+                    <dt>Refunderet</dt><dd>@Labels.Kr2(paid.RefundedAmount.Value)</dd>
                 }
             </dl>
-        }
-        else
-        {
-            <p class="muted">Ingen betaling endnu.</p>
-        }
-    </div>
-</div>
+
+            <div class="button-row center">
+                <a class="btn btn-gold" asp-page="/Bookings/Index">Se mine bookinger</a>
+                <a class="btn btn-outline-gold" asp-page="/Cars/Index">Book en bil mere</a>
+            </div>
+        </div>
+    }
+    else
+    {
+        @* ---------- Trin 3: betaling ---------- *@
+        var (bText, bCss) = Labels.BookingStatus(booking.Status);
+        <partial name="_Steps" model="3" />
+
+        <section class="hero">
+            <h1>Betaling</h1>
+            <p class="muted">Tjek din booking og betal. Trykker du to gange, bliver du kun trukket én gang.</p>
+        </section>
+
+        <div class="payment-grid">
+            <div class="card">
+                <h2>Din booking</h2>
+
+                @if (Model.Error is not null)
+                {
+                    <div class="alert alert-error">@Model.Error</div>
+                }
+
+                @* Kun visning – kunden kan ikke ændre booking-nummer eller beløb. *@
+                <dl class="receipt">
+                    <dt>Bookingnummer</dt><dd>@booking.Id</dd>
+                    <dt>Bil</dt><dd>@carName</dd>
+                    <dt>Periode</dt><dd>@period</dd>
+                    @if (booking.PickupLocation is not null)
+                    {
+                        <dt>Afhentning</dt><dd>@booking.PickupLocation, kl. 10:00</dd>
+                    }
+                    <dt>Status</dt><dd><span class="status @bCss">@bText</span></dd>
+                </dl>
+
+                <div class="price-summary">
+                    <div class="price-summary-row price-summary-total">
+                        <span>At betale</span>
+                        <span>@Labels.Kr2(booking.TotalPrice)</span>
+                    </div>
+                    <p class="price-summary-note">@Icons.Shield <span>Simuleret betaling – der trækkes ingen rigtige penge.</span></p>
+                </div>
+
+                @if (Model.CanPay)
+                {
+                    <form method="post" id="pay-form">
+                        <input type="hidden" asp-for="BookingId" />
+                        <input type="hidden" asp-for="IdempotencyKey" />
+                        <button type="submit" class="btn btn-primary btn-block" id="pay-button">Betal @Labels.Kr2(booking.TotalPrice)</button>
+                    </form>
+                }
+                <div class="button-row">
+                    <a class="btn btn-link" asp-page="/Bookings/Index">← Tilbage til mine bookinger</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Kvittering</h2>
+
+                @if (Model.Result is { } p)
+                {
+                    var (text, css) = CarRental.Web.Pages.Payment.IndexModel.Describe(p.Status);
+                    <p><span class="status @css">@text</span></p>
+                    <dl class="receipt">
+                        <dt>Betalings-id</dt><dd>@p.Id</dd>
+                        <dt>Beløb</dt><dd>@Labels.Kr2(p.Amount)</dd>
+                        <dt>Oprettet</dt><dd>@p.CreatedAt.ToLocalTime().ToString("dd-MM-yyyy HH:mm")</dd>
+                        @if (p.FailureReason is not null)
+                        {
+                            <dt>Årsag</dt><dd>@p.FailureReason</dd>
+                        }
+                    </dl>
+                }
+                else
+                {
+                    <p class="muted">Kvitteringen vises her, når du har betalt.</p>
+                }
+            </div>
+        </div>
+    }
+}
 
 @section Scripts {
     <script>
         // Forhindrer dobbeltklik i browseren. Idempotency-Key beskytter også på serveren.
-        document.getElementById('pay-form').addEventListener('submit', function (e) {
-            if (e.submitter && e.submitter.id === 'pay-button') {
-                e.submitter.disabled = true;
-                e.submitter.textContent = 'Betaler...';
-            }
-        });
+        var form = document.getElementById('pay-form');
+        if (form) {
+            form.addEventListener('submit', function () {
+                var btn = document.getElementById('pay-button');
+                btn.disabled = true;
+                btn.textContent = 'Betaler...';
+            });
+        }
+
+        @if (Model.AwaitingConfirmation)
+        {
+            <text>
+            // Vent på at Booking Service bekræfter (payment.succeeded via RabbitMQ). Prøv op til 10 gange.
+            (function () {
+                var url = new URL(window.location.href);
+                var tries = parseInt(url.searchParams.get('check') || '0', 10);
+                if (tries >= 10) {
+                    document.querySelector('[role=status]').textContent =
+                        'Bekræftelsen tager længere tid end normalt. Du kan se status under Mine bookinger.';
+                    return;
+                }
+                url.searchParams.set('check', tries + 1);
+                setTimeout(function () { window.location.replace(url.toString()); }, 1500);
+            })();
+            </text>
+        }
     </script>
 }

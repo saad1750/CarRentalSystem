@@ -12,7 +12,9 @@ public interface IBookingService
         string? idempotencyKey = null);
 
     // Krav: annullering af booking.
-    Task<BookingResult> CancelBookingAsync(int bookingId);
+    // requestedByCustomerId: kundens id, når en kunde annullerer (må kun annullere sine egne).
+    // null = personale (Admin/Employee), som må annullere alle.
+    Task<BookingResult> CancelBookingAsync(int bookingId, int? requestedByCustomerId = null);
 
     // Krav: tjek om booking allerede findes.
     Task<bool> HasOverlappingBookingAsync(int customerId, int carId, DateTime startDate, DateTime endDate);
@@ -42,4 +44,6 @@ public interface IBookingService
 // Generisk resultat fra alle BookingService-metoder.
 // IsReplay: bookingen fandtes allerede for denne Idempotency-Key og er bare sendt igen.
 // IsConflict: Idempotency-Key er allerede brugt til en anden request.
-public record BookingResult(bool Success, string? Error, Booking? Booking, bool IsReplay = false, bool IsConflict = false);
+// IsForbidden: brugeren må ikke ændre denne booking (fx en anden kundes) – giver 403.
+public record BookingResult(bool Success, string? Error, Booking? Booking, bool IsReplay = false, bool IsConflict = false,
+    bool IsForbidden = false);

@@ -2,8 +2,11 @@
 @{
     ViewData["Title"] = "Ingen adgang";
 }
-<div class="card">
+<div class="status-page">
+    <p class="status-code">403</p>
     <h1>Ingen adgang</h1>
     <p class="muted">Din rolle har ikke adgang til denne side.</p>
-    <a asp-page="/Index">Til forsiden</a>
+    <div class="button-row center">
+        <a class="btn btn-gold" asp-page="/Index">Til forsiden</a>
+    </div>
 </div>

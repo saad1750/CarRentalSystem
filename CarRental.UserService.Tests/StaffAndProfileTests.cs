@@ -8,7 +8,7 @@ using UserSvc = CarRental.UserService.Services.UserService;
 
 namespace CarRental.UserService.Tests;
 
-// Tests for "admin opretter personale" og "Udfyld profil" (Google-kunder).
+// Tests for "Udfyld profil" (Google-kunder). Oprettelse af medarbejdere testes i UserServiceTests.
 [TestFixture]
 public class StaffAndProfileTests
 {
@@ -30,78 +30,8 @@ public class StaffAndProfileTests
     [TearDown]
     public void TearDown() => _db.Dispose();
 
-    private static CreateStaffRequest Staff(string role, string email = "ny@carrental.dk", string password = "Hemmelig1!") =>
-        new("Ny Medarbejder", email, password, role, "København");
-
     private static UpdateProfileRequest Profile(DateTime dateOfBirth, string licence = "DK-12345678", DateTime? expiry = null) =>
         new(null, dateOfBirth, licence, expiry ?? DateTime.UtcNow.Date.AddYears(5));
-
-    // ---------- Admin opretter personale ----------
-
-    [TestCase("Employee", UserRole.Employee, typeof(Employee))]
-    [TestCase("Admin", UserRole.Admin, typeof(Admin))]
-    [TestCase("employee", UserRole.Employee, typeof(Employee))]
-    public async Task CreateStaff_GetsRightRole_AndCanLogIn(string role, UserRole expectedRole, Type expectedType)
-    {
-        var staff = await _sut.CreateStaffAsync(Staff(role));
-
-        Assert.That(staff, Is.InstanceOf(expectedType));
-        Assert.That(staff!.Role, Is.EqualTo(expectedRole));
-        Assert.That(staff.PasswordHash, Does.StartWith("$2"));
-
-        var loggedIn = await _sut.LoginAsync("NY@carrental.dk", "Hemmelig1!");
-        Assert.That(loggedIn?.Id, Is.EqualTo(staff.Id));
-    }
-
-    [Test]
-    public async Task CreateStaff_Employee_KeepsLocation()
-    {
-        var staff = await _sut.CreateStaffAsync(Staff("Employee"));
-
-        Assert.That(((Employee)staff!).AssignedLocation, Is.EqualTo("København"));
-    }
-
-    [Test]
-    public async Task CreateStaff_EmailAlreadyUsed_ReturnsNull()
-    {
-        await _sut.CreateStaffAsync(Staff("Employee"));
-
-        var second = await _sut.CreateStaffAsync(Staff("Admin"));
-
-        Assert.That(second, Is.Null);
-    }
-
-    [Test]
-    public async Task GetAllStaff_ReturnsOnlyAdminsAndEmployees()
-    {
-        await _sut.CreateStaffAsync(Staff("Admin", "a@carrental.dk"));
-        await _sut.CreateStaffAsync(Staff("Employee", "e@carrental.dk"));
-        await _sut.GetOrCreateGoogleUserAsync(new GoogleUserInfo("g", "kunde@gmail.com", "Kunde"));
-
-        var staff = await _sut.GetAllStaffAsync();
-
-        Assert.That(staff.Select(s => s.Email), Is.EquivalentTo(new[] { "a@carrental.dk", "e@carrental.dk" }));
-    }
-
-    [TestCase("Customer")]
-    [TestCase("")]
-    [TestCase("Superuser")]
-    public void ValidateStaff_WrongRole_GivesError(string role)
-    {
-        Assert.That(UserValidation.ValidateStaff(Staff(role)), Is.Not.Null);
-    }
-
-    [Test]
-    public void ValidateStaff_ShortPassword_GivesError()
-    {
-        Assert.That(UserValidation.ValidateStaff(Staff("Employee", password: "123")), Is.Not.Null);
-    }
-
-    [Test]
-    public void ValidateStaff_Valid_GivesNoError()
-    {
-        Assert.That(UserValidation.ValidateStaff(Staff("Employee")), Is.Null);
-    }
 
     // ---------- Udfyld profil (Google-kunder) ----------
 
@@ -147,9 +77,9 @@ public class StaffAndProfileTests
     [Test]
     public async Task UpdateProfile_StaffId_ReturnsNull()
     {
-        var admin = await _sut.CreateStaffAsync(Staff("Admin"));
+        var employee = await _sut.CreateEmployeeAsync("Ny Medarbejder", "ny@carrental.dk", "Hemmelig1!", "København");
 
-        Assert.That(await _sut.UpdateCustomerProfileAsync(admin!.Id, Profile(new DateTime(1990, 1, 1))), Is.Null);
+        Assert.That(await _sut.UpdateCustomerProfileAsync(employee!.Id, Profile(new DateTime(1990, 1, 1))), Is.Null);
     }
 
     [Test]

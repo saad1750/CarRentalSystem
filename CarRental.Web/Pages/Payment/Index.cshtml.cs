@@ -1,4 +1,4 @@
-using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
 using CarRental.Web.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -6,86 +6,135 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace CarRental.Web.Pages.Payment;
 
-// Betalingsside. Kan åbnes fra en booking med fx /Payment?bookingId=5&amount=1197.
-// Kræver login, fordi Payment Service kun tager imod kald med en gyldig JWT.
-[Authorize]
+// Betalingsside. Åbnes fra "Mine bookinger" med /Payment?bookingId=5.
+// Kunden kan ikke selv skrive booking-nummer eller beløb: bookingen hentes fra
+// Booking Service, og beløbet er altid bookingens egen pris (TotalPrice).
+// Uden bookingId vises en liste over kundens bookinger, der mangler betaling.
+[Authorize(Roles = "Customer")]
 public class IndexModel : PageModel
 {
     private readonly PaymentApiClient _payments;
+    private readonly BookingApiClient _bookings;
 
-    public IndexModel(PaymentApiClient payments)
+    public IndexModel(PaymentApiClient payments, BookingApiClient bookings)
     {
         _payments = payments;
+        _bookings = bookings;
     }
 
-    public class InputModel
-    {
-        [Required(ErrorMessage = "Angiv booking-nummer.")]
-        [Range(1, int.MaxValue, ErrorMessage = "Ugyldigt booking-nummer.")]
-        public int? BookingId { get; set; }
-
-        [Required(ErrorMessage = "Angiv beløb.")]
-        [Range(typeof(decimal), "0.01", "1000000", ParseLimitsInInvariantCulture = true, ErrorMessage = "Beløbet skal være større end 0.")]
-        public decimal? Amount { get; set; }
-
-        // Laves én gang, når siden vises, og sendes med som skjult felt. Trykker brugeren
-        // "Betal" to gange eller genindsender formularen, er nøglen den samme, så Payment
-        // Service returnerer den eksisterende betaling (idempotens) i stedet for en ny.
-        [Required]
-        public string IdempotencyKey { get; set; } = string.Empty;
-    }
-
+    // Kun booking-nummer og idempotens-nøgle sendes med formularen (skjulte felter).
+    // Beløbet sendes IKKE fra browseren.
     [BindProperty]
-    public InputModel Input { get; set; } = new();
+    public int BookingId { get; set; }
 
+    // Laves én gang, når siden vises. Trykker brugeren "Betal" to gange, er nøglen den
+    // samme, så Payment Service returnerer den eksisterende betaling (idempotens).
+    [BindProperty]
+    public string IdempotencyKey { get; set; } = string.Empty;
+
+    public BookingInfo? Booking { get; private set; }
+    public List<BookingInfo> Unpaid { get; private set; } = new();
     public PaymentInfo? Result { get; private set; }
     public string? Error { get; private set; }
 
-    public async Task OnGetAsync(int? bookingId, decimal? amount, CancellationToken ct)
-    {
-        Input = new InputModel
-        {
-            BookingId = bookingId,
-            Amount = amount,
-            IdempotencyKey = Guid.NewGuid().ToString()
-        };
+    // Der kan kun betales for en booking, der afventer betaling og ikke allerede er betalt.
+    public bool CanPay => Booking is { Status: BookingStatus.Pending }
+                          && Result is not { Status: PaymentStatus.Succeeded };
 
-        // Kommer brugeren fra en booking, vises en eventuel eksisterende betaling med det samme.
-        if (bookingId is > 0)
+    // Betalingen er gennemført: siden viser bekræftelsen (trin 4) i stedet for betalingsformularen.
+    public bool IsPaid => Result is { Status: PaymentStatus.Succeeded or PaymentStatus.Refunded };
+
+    // Booking Service bekræfter bookingen, når den har modtaget "payment.succeeded" via RabbitMQ.
+    // Indtil da viser siden "Vi bekræfter din booking..." og opdaterer sig selv.
+    public bool AwaitingConfirmation => Result is { Status: PaymentStatus.Succeeded }
+                                        && Booking is { Status: BookingStatus.Pending };
+
+    public async Task OnGetAsync(int? bookingId, CancellationToken ct)
+    {
+        IdempotencyKey = Guid.NewGuid().ToString();
+
+        if (bookingId is not > 0)
         {
-            var existing = await _payments.GetByBookingAsync(bookingId.Value, ct);
-            Result = existing.Payment;
+            await LoadUnpaidAsync(ct);
+            return;
         }
+
+        if (await LoadBookingAsync(bookingId.Value, ct))
+            Result = (await _payments.GetByBookingAsync(bookingId.Value, ct)).Payment;
     }
 
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {
-        if (!ModelState.IsValid)
+        if (string.IsNullOrWhiteSpace(IdempotencyKey))
+            IdempotencyKey = Guid.NewGuid().ToString();
+
+        // Bookingen hentes igen på serveren, så ingen kan ændre beløbet i browseren.
+        if (!await LoadBookingAsync(BookingId, ct))
             return Page();
 
-        var call = await _payments.PayAsync(Input.BookingId!.Value, Input.Amount!.Value, Input.IdempotencyKey, ct);
+        if (Booking!.Status != BookingStatus.Pending)
+        {
+            Error = "Denne booking afventer ikke betaling.";
+            Result = (await _payments.GetByBookingAsync(BookingId, ct)).Payment;
+            return Page();
+        }
+
+        var call = await _payments.PayAsync(Booking.Id, Booking.TotalPrice, IdempotencyKey, ct);
+
+        // Betalt: videre til bekræftelsen med en almindelig GET (Post/Redirect/Get), så F5
+        // ikke spørger om at sende formularen igen.
+        if (call.Payment is { Status: PaymentStatus.Succeeded })
+            return RedirectToPage(new { bookingId = Booking.Id });
+
+        // Afvist: ny nøgle, så "Betal" igen bliver et nyt forsøg (samme nøgle ville give samme afvisning).
+        ModelState.Remove(nameof(IdempotencyKey));
+        IdempotencyKey = Guid.NewGuid().ToString();
+
         Result = call.Payment;
-        Error = call.Error;
+        Error = call.Error ?? (call.Payment?.FailureReason is { } reason
+            ? $"Betalingen blev afvist: {reason}"
+            : null);
         return Page();
     }
 
-    public async Task<IActionResult> OnPostStatusAsync(CancellationToken ct)
+    // Finder bookingen blandt kundens egne bookinger. En andens booking kan ikke åbnes.
+    private async Task<bool> LoadBookingAsync(int bookingId, CancellationToken ct)
     {
-        ModelState.Clear();
-        if (Input.BookingId is not > 0)
+        var mine = await LoadMyBookingsAsync(ct);
+        Booking = mine?.FirstOrDefault(b => b.Id == bookingId);
+        if (Booking is not null)
+            BookingId = Booking.Id;
+        if (Booking is null && Error is null)
+            Error = "Bookingen blev ikke fundet blandt dine bookinger.";
+        return Booking is not null;
+    }
+
+    private async Task LoadUnpaidAsync(CancellationToken ct)
+    {
+        var mine = await LoadMyBookingsAsync(ct);
+        if (mine is not null)
+            Unpaid = mine.Where(b => b.Status == BookingStatus.Pending)
+                .OrderByDescending(b => b.Id).ToList();
+    }
+
+    private async Task<List<BookingInfo>?> LoadMyBookingsAsync(CancellationToken ct)
+    {
+        if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var customerId))
         {
-            Error = "Angiv booking-nummer for at se status.";
-        }
-        else
-        {
-            var call = await _payments.GetByBookingAsync(Input.BookingId.Value, ct);
-            Result = call.Payment;
-            Error = call.Error;
+            Error = "Du skal logge ind igen.";
+            return null;
         }
 
-        if (string.IsNullOrEmpty(Input.IdempotencyKey))
-            Input.IdempotencyKey = Guid.NewGuid().ToString();
-        return Page();
+        try
+        {
+            // Historikken er paginéret; 100 er maks. pr. side og rigeligt til kundens egne bookinger.
+            return (await _bookings.GetHistoryAsync(customerId, 1, 100, ct)).Items;
+        }
+        catch (HttpRequestException)
+        {
+            Error = "Kunne ikke hente dine bookinger lige nu.";
+            return null;
+        }
     }
 
     public static (string Text, string Css) Describe(PaymentStatus status) => status switch

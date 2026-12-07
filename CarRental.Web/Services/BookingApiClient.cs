@@ -30,9 +30,16 @@ public record BookingInfo(
     string? FailureReason,
     CarType CarType = CarType.Economy,
     bool RefundRequired = false,
-    int DurationInDays = 0);
+    int DurationInDays = 0,
+    int CustomerId = 0);
 
 public record BookingCallResult(BookingInfo? Booking, string? Error);
+
+// Én side af personalets booking-oversigt (GET /api/v1/bookings). TotalCount kommer fra X-Total-Count.
+public record BookingPage(List<BookingInfo> Items, int TotalCount, int Page, int PageSize)
+{
+    public int TotalPages => PageSize <= 0 ? 0 : (int)Math.Ceiling(TotalCount / (double)PageSize);
+}
 
 // Taler med Booking Service gennem API Gateway (REST, versioneret: /api/v1/bookings).
 // BearerTokenHandler sætter automatisk brugerens JWT på hvert kald (se Program.cs).
@@ -78,6 +85,28 @@ public class BookingApiClient
     public Task<BookingCallResult> ReturnAsync(int bookingId, CancellationToken ct = default) =>
         PostActionAsync(bookingId, "return", ct);
 
+    // Kun personale: alle bookinger i en visning (pickups/returns/active/overdue/all), side for side.
+    public async Task<BookingPage> SearchAsync(string view, string? search, IEnumerable<int> customerIds,
+        int page, int pageSize, CancellationToken ct = default)
+    {
+        var query = new List<string> { $"view={Uri.EscapeDataString(view)}", $"page={page}", $"pageSize={pageSize}" };
+        if (!string.IsNullOrWhiteSpace(search))
+            query.Add($"search={Uri.EscapeDataString(search.Trim())}");
+        query.AddRange(customerIds.Select(id => $"customerIds={id}"));
+
+        using var response = await _http.GetAsync($"api/v1/bookings?{string.Join('&', query)}", ct);
+        response.EnsureSuccessStatusCode();
+
+        var items = await response.Content.ReadFromJsonAsync<List<BookingInfo>>(cancellationToken: ct) ?? new();
+        var total = response.Headers.TryGetValues("X-Total-Count", out var values) && int.TryParse(values.FirstOrDefault(), out var t)
+            ? t : items.Count;
+        return new BookingPage(items, total, page, pageSize);
+    }
+
+    // Kun personale: antal bookinger pr. visning (til fanerne).
+    public async Task<Dictionary<string, int>> GetSummaryAsync(CancellationToken ct = default) =>
+        await _http.GetFromJsonAsync<Dictionary<string, int>>("api/v1/bookings/summary", ct) ?? new();
+
     // Én side af historikken, nyeste først. Antal og sider kommer som headers fra Booking Service.
     public async Task<PagedList<BookingInfo>> GetHistoryAsync(int customerId, int page, int pageSize,
         CancellationToken ct = default)
@@ -116,7 +145,19 @@ public class BookingApiClient
         {
             HttpStatusCode.Unauthorized => "Du skal logge ind igen.",
             HttpStatusCode.Forbidden => "Du har ikke adgang til denne booking.",
-            _ => string.IsNullOrWhiteSpace(text) ? $"Fejl ({(int)response.StatusCode})." : text.Trim('"')
+            _ => string.IsNullOrWhiteSpace(text) ? $"Fejl ({(int)response.StatusCode})." : Translate(text.Trim('"'))
         });
     }
+
+    // De almindeligste beskeder fra Booking Service på dansk. Ukendte vises som de er.
+    private static string Translate(string message) => message switch
+    {
+        "Car is not available for the selected period." => "Bilen er ikke ledig i den valgte periode. Vælg andre datoer eller en anden bil.",
+        "Car was just booked by another customer for this period." => "En anden kunde har lige booket bilen i den periode. Vælg andre datoer eller en anden bil.",
+        "An overlapping booking already exists for this car." => "Bilen er allerede booket i en del af perioden.",
+        "End date must be after start date." => "Afleveringsdatoen skal være efter afhentningsdatoen.",
+        "Customer is under 21 years old" => "Du skal være mindst 21 år for at leje en bil.",
+        "Customer does not have a valid driver's licence" => "Du skal have et gyldigt kørekort for at leje en bil. Tjek din profil.",
+        _ => message
+    };
 }

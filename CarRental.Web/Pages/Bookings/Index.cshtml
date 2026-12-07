@@ -6,13 +6,9 @@
 
 <section class="hero">
     <h1>Mine bookinger</h1>
-    <p class="muted">Status opdateres automatisk, når betalingen er gennemført (via RabbitMQ). <a asp-page="/Cars/Index">Find en bil</a> for at lave en ny booking.</p>
+    <p class="muted">Her kan du se, betale og annullere dine bookinger. Gratis afbestilling op til 48 timer før afhentning.</p>
 </section>
 
-@if (Model.Message is not null)
-{
-    <div class="alert alert-success">@Model.Message</div>
-}
 @if (Model.Error is not null)
 {
     <div class="alert alert-error">@Model.Error</div>
@@ -20,8 +16,10 @@
 
 @if (Model.Bookings.TotalCount == 0 && Model.Error is null)
 {
-    <div class="card">
-        <p>Du har ingen bookinger endnu.</p>
+    <div class="empty-state">
+        @Icons.Calendar
+        <h3>Du har ingen bookinger endnu</h3>
+        <p class="muted">Find den bil, der passer til jer, og book den på få minutter.</p>
         <a class="btn btn-primary" asp-page="/Cars/Index">Find en bil</a>
     </div>
 }
@@ -72,7 +70,7 @@ else if (Model.Bookings.Items.Count > 0)
                         <td class="actions">
                             @if (b.Status == BookingStatus.Pending)
                             {
-                                <a class="btn btn-primary btn-small" asp-page="/Payment/Index" asp-route-bookingId="@b.Id" asp-route-amount="@b.TotalPrice.ToString(System.Globalization.CultureInfo.InvariantCulture)">Betal</a>
+                                <a class="btn btn-primary btn-small" asp-page="/Payment/Index" asp-route-bookingId="@b.Id">Betal</a>
                             }
                             else
                             {
@@ -80,10 +78,13 @@ else if (Model.Bookings.Items.Count > 0)
                             }
                             @if (CarRental.Web.Pages.Bookings.IndexModel.CanCancel(b.Status))
                             {
-                                <form method="post" asp-page-handler="Cancel" asp-route-bookingId="@b.Id" asp-route-p="@Model.Bookings.Page" class="inline"
-                                      onsubmit="return confirm('Vil du annullere booking @b.Id?');">
-                                    <button type="submit" class="btn btn-danger btn-small">Annuller</button>
-                                </form>
+                                var preview = Labels.CancellationPreview(b.StartDate, b.TotalPrice, paid: b.Status == BookingStatus.Confirmed);
+                                @* Åbner annullerings-boksen nederst på siden med prisen for netop denne booking. *@
+                                <button type="button" class="btn btn-danger btn-small" data-cancel
+                                        data-id="@b.Id" data-car="@carName"
+                                        data-free="@(preview.Free ? "true" : "false")"
+                                        data-fee="@Labels.Kr2(preview.Fee)" data-refund="@Labels.Kr2(preview.Refund)"
+                                        data-paid="@(b.Status == BookingStatus.Confirmed ? "true" : "false")">Annuller</button>
                             }
                         </td>
                     </tr>
@@ -93,4 +94,53 @@ else if (Model.Bookings.Items.Count > 0)
     </div>
 
     <partial name="_Pager" model='Model.Bookings.ToPager("bookinger")' />
+}
+
+@* Annullering: egen boks i stedet for browserens grå confirm(). Viser præcis hvad det koster. *@
+<dialog class="modal" id="cancel-dialog" aria-labelledby="cancel-title">
+    <form method="post" asp-page-handler="Cancel" asp-route-p="@Model.Bookings.Page">
+        <input type="hidden" name="bookingId" id="cancel-id" />
+        <h2 id="cancel-title">Annuller booking <span data-field="id"></span>?</h2>
+        <p class="muted" data-field="car"></p>
+
+        <div class="price-summary">
+            <div class="price-summary-row"><span>Gebyr</span><span data-field="fee"></span></div>
+            <div class="price-summary-row price-summary-total" data-paid-only><span>Du får tilbage</span><span data-field="refund"></span></div>
+            <p class="price-summary-note">@Icons.Info <span data-field="rule"></span></p>
+        </div>
+
+        <div class="button-row modal-actions">
+            <button type="button" class="btn btn-outline-light" data-close>Behold booking</button>
+            <button type="submit" class="btn btn-danger">Ja, annuller</button>
+        </div>
+    </form>
+</dialog>
+
+@section Scripts {
+    <script>
+        (function () {
+            var dialog = document.getElementById('cancel-dialog');
+            if (!dialog || !dialog.showModal) return;
+            function set(name, text) { dialog.querySelector('[data-field="' + name + '"]').textContent = text; }
+
+            document.querySelectorAll('[data-cancel]').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var d = btn.dataset, free = d.free === 'true', paid = d.paid === 'true';
+                    document.getElementById('cancel-id').value = d.id;
+                    set('id', '#' + d.id);
+                    set('car', d.car);
+                    set('fee', free ? 'Gratis' : d.fee);
+                    set('refund', d.refund);
+                    set('rule', free
+                        ? 'Mere end 48 timer til afhentning – annulleringen er gratis.'
+                        : 'Under 48 timer til afhentning – der trækkes 25 % i gebyr.');
+                    dialog.querySelector('[data-paid-only]').hidden = !paid;
+                    dialog.showModal();
+                });
+            });
+            dialog.querySelector('[data-close]').addEventListener('click', function () { dialog.close(); });
+            // Klik på den mørke baggrund lukker boksen.
+            dialog.addEventListener('click', function (e) { if (e.target === dialog) dialog.close(); });
+        })();
+    </script>
 }

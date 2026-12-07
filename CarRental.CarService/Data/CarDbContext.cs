@@ -15,6 +15,9 @@ public class CarDbContext : DbContext
     // Read-model (queries, CQRS): flad, denormaliseret projektion til søgning/GraphQL.
     public DbSet<CarListing> CarListings => Set<CarListing>();
 
+    // Reservationer pr. periode (kalenderen for hver bil).
+    public DbSet<CarReservation> CarReservations => Set<CarReservation>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Car>(car =>
@@ -41,6 +44,15 @@ public class CarDbContext : DbContext
             // Tombstone: slettede biler er usynlige for alle queries, medmindre
             // man eksplicit kalder IgnoreQueryFilters() (fx admin-oversigt over slettede).
             car.HasQueryFilter(c => !c.IsDeleted);
+        });
+
+        modelBuilder.Entity<CarReservation>(reservation =>
+        {
+            reservation.ToTable("car_reservations");
+            reservation.HasKey(r => r.Id);
+
+            // Overlap-tjekket slår op på bil og periode.
+            reservation.HasIndex(r => new { r.CarId, r.StartDate, r.EndDate });
         });
 
         modelBuilder.Entity<CarListing>(listing =>

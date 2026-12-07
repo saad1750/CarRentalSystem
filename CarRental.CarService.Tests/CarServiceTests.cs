@@ -4,61 +4,40 @@ using CarRental.CarService.ReadModel;
 using CarRental.Shared.DTOs;
 using CarRental.Shared.Enums;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
-using Testcontainers.PostgreSql;
 using CarSvc = CarRental.CarService.Services.CarService;
 
 namespace CarRental.CarService.Tests;
 
-// Integrationstest: Car Service testes mod en rigtig PostgreSQL, der startes i Docker
-// (Testcontainers). Det er nødvendigt, fordi reservationen er én atomisk UPDATE i databasen.
+// Integrationstest: Car Service testes mod en rigtig PostgreSQL i Docker
+// (Testcontainers, fælles container i TestDatabase). Det er nødvendigt, fordi reservationen bruger en PostgreSQL advisory lock og transaktion.
 // Kræver at Docker Desktop kører.
 [TestFixture]
 public class CarServiceTests
 {
-    private PostgreSqlContainer _postgres = null!;
-    private string _connectionString = null!;
     private CarSvc _sut = null!;
     private CarQueryService _queries = null!;
-
-    // Tæller, så hver test får sin egen tomme database i containeren.
-    private static int _dbCounter;
-
-    [OneTimeSetUp]
-    public async Task StartPostgres()
-    {
-        _postgres = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
-        await _postgres.StartAsync();
-    }
-
-    [OneTimeTearDown]
-    public async Task StopPostgres()
-    {
-        await _postgres.DisposeAsync();
-    }
 
     [SetUp]
     public async Task SetUp()
     {
-        _connectionString = new NpgsqlConnectionStringBuilder(_postgres.GetConnectionString())
-        {
-            Database = $"car_test_{Interlocked.Increment(ref _dbCounter)}"
-        }.ConnectionString;
-
-        await using var db = NewContext();
-        await db.Database.EnsureCreatedAsync();
+        // Hver test starter med tomme tabeller og id'er fra 1 (fælles container, se TestDatabase).
+        await TestDatabase.ClearAsync();
 
         _sut = new CarSvc(NewContext());
         _queries = new CarQueryService(new TestDbContextFactory(NewContext));
     }
 
-    private CarDbContext NewContext() =>
-        new(new DbContextOptionsBuilder<CarDbContext>().UseNpgsql(_connectionString).Options);
+    private static CarDbContext NewContext() => TestDatabase.NewContext();
 
     private sealed class TestDbContextFactory(Func<CarDbContext> create) : IDbContextFactory<CarDbContext>
     {
         public CarDbContext CreateDbContext() => create();
     }
+
+    // Fast periode til reservationstestene (UTC).
+    private static readonly DateTime Mar1 = new(2027, 3, 1, 9, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime Mar4 = new(2027, 3, 4, 9, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime Mar10 = new(2027, 3, 10, 9, 0, 0, DateTimeKind.Utc);
 
     private Task<Car> AddCarAsync(CarType type = CarType.Compact, int seats = 5, decimal price = 399m,
         string location = "København", CarAvailabilityStatus status = CarAvailabilityStatus.Available)
@@ -194,16 +173,29 @@ public class CarServiceTests
     }
 
     [Test]
-    public async Task TryReserve_FirstWins_SecondIsRejected()
+    public async Task TryReserve_SamePeriod_FirstWins_SecondIsRejected()
     {
         // Krav: først-til-mølle, aldrig double booking.
         var car = await AddCarAsync();
 
-        var first = await _sut.TryReserveAsync(car.Id);
-        var second = await _sut.TryReserveAsync(car.Id);
+        var first = await _sut.TryReserveAsync(car.Id, Mar1, Mar4);
+        var second = await new CarSvc(NewContext()).TryReserveAsync(car.Id, Mar1.AddDays(1), Mar10); // overlapper
 
         Assert.That(first, Is.True);
         Assert.That(second, Is.False);
+    }
+
+    [Test]
+    public async Task TryReserve_DifferentPeriods_BothSucceed()
+    {
+        // En bil booket i én periode kan stadig bookes i en anden.
+        var car = await AddCarAsync();
+
+        var first = await _sut.TryReserveAsync(car.Id, Mar1, Mar4);
+        var second = await new CarSvc(NewContext()).TryReserveAsync(car.Id, Mar4, Mar10); // starter når den første slutter
+
+        Assert.That(first, Is.True);
+        Assert.That(second, Is.True);
     }
 
     [Test]
@@ -211,9 +203,9 @@ public class CarServiceTests
     {
         var car = await AddCarAsync();
 
-        // 10 samtidige requests, hver med sin egen forbindelse (som 10 kunder).
+        // 10 samtidige requests for samme periode, hver med sin egen forbindelse (som 10 kunder).
         var results = await Task.WhenAll(Enumerable.Range(0, 10)
-            .Select(_ => new CarSvc(NewContext()).TryReserveAsync(car.Id)));
+            .Select(_ => new CarSvc(NewContext()).TryReserveAsync(car.Id, Mar1, Mar4)));
 
         Assert.That(results.Count(r => r), Is.EqualTo(1));
     }
@@ -223,18 +215,31 @@ public class CarServiceTests
     {
         var car = await AddCarAsync(status: CarAvailabilityStatus.InMaintenance);
 
-        Assert.That(await _sut.TryReserveAsync(car.Id), Is.False);
+        Assert.That(await _sut.TryReserveAsync(car.Id, Mar1, Mar4), Is.False);
     }
 
     [Test]
-    public async Task Release_MakesCarBookableAgain()
+    public async Task Release_MakesPeriodBookableAgain()
     {
         var car = await AddCarAsync();
-        await _sut.TryReserveAsync(car.Id);
+        await _sut.TryReserveAsync(car.Id, Mar1, Mar4);
 
-        await _sut.ReleaseAsync(car.Id);
+        await new CarSvc(NewContext()).ReleaseAsync(car.Id, Mar1, Mar4);
 
-        Assert.That(await _sut.TryReserveAsync(car.Id), Is.True);
+        Assert.That(await new CarSvc(NewContext()).TryReserveAsync(car.Id, Mar1, Mar4), Is.True);
+    }
+
+    [Test]
+    public async Task CheckAvailability_ReservedPeriod_IsNotAvailable_OtherPeriodIs()
+    {
+        var car = await AddCarAsync();
+        await _sut.TryReserveAsync(car.Id, Mar1, Mar4);
+
+        var inPeriod = await _sut.CheckAvailabilityAsync(new CarAvailabilityRequestDto { CarId = car.Id, StartDate = Mar1, EndDate = Mar4 });
+        var later = await _sut.CheckAvailabilityAsync(new CarAvailabilityRequestDto { CarId = car.Id, StartDate = Mar4, EndDate = Mar10 });
+
+        Assert.That(inPeriod.IsAvailable, Is.False);
+        Assert.That(later.IsAvailable, Is.True);
     }
 
     [Test]
@@ -242,7 +247,7 @@ public class CarServiceTests
     {
         var car = await AddCarAsync(status: CarAvailabilityStatus.InMaintenance);
 
-        await _sut.ReleaseAsync(car.Id);
+        await _sut.ReleaseAsync(car.Id, Mar1, Mar4);
 
         var result = await _sut.CheckAvailabilityAsync(new CarAvailabilityRequestDto { CarId = car.Id });
         Assert.That(result.IsAvailable, Is.False);
@@ -263,15 +268,30 @@ public class CarServiceTests
     }
 
     [Test]
-    public async Task ReadModel_ReservedCar_DisappearsFromSearch_AndReturnsAfterRelease()
+    public async Task Search_WithDates_HidesCarsReservedInThatPeriod_ShowsThemOtherDates()
+    {
+        // Krav: søg ledige biler på dato.
+        var booked = await AddCarAsync();
+        var free = await AddCarAsync();
+        await _sut.TryReserveAsync(booked.Id, Mar1, Mar4);
+
+        var inPeriod = await _queries.SearchAsync(new CarSearchCriteria(From: Mar1.AddDays(1), To: Mar10));
+        var later = await _queries.SearchAsync(new CarSearchCriteria(From: Mar4, To: Mar10));
+
+        Assert.That(inPeriod.Select(c => c.CarId), Is.EqualTo(new[] { free.Id }));
+        Assert.That(later.Select(c => c.CarId), Is.EquivalentTo(new[] { booked.Id, free.Id }));
+    }
+
+    [Test]
+    public async Task Search_WithDates_ReleasedCarIsBack()
     {
         var car = await AddCarAsync();
+        await _sut.TryReserveAsync(car.Id, Mar1, Mar4);
+        Assert.That(await _queries.SearchAsync(new CarSearchCriteria(From: Mar1, To: Mar4)), Is.Empty);
 
-        await _sut.TryReserveAsync(car.Id);
-        Assert.That(await _queries.SearchAsync(new CarSearchCriteria()), Is.Empty);
+        await new CarSvc(NewContext()).ReleaseAsync(car.Id, Mar1, Mar4);
 
-        await _sut.ReleaseAsync(car.Id);
-        Assert.That((await _queries.SearchAsync(new CarSearchCriteria())).Select(c => c.CarId),
+        Assert.That((await _queries.SearchAsync(new CarSearchCriteria(From: Mar1, To: Mar4))).Select(c => c.CarId),
             Is.EqualTo(new[] { car.Id }));
     }
 
@@ -355,7 +375,7 @@ public class CarServiceTests
         await _sut.RemoveCarAsync(car.Id);
 
         Assert.That(await _queries.SearchAsync(new CarSearchCriteria()), Is.Empty);
-        Assert.That(await _sut.TryReserveAsync(car.Id), Is.False);
+        Assert.That(await _sut.TryReserveAsync(car.Id, Mar1, Mar4), Is.False);
         var availability = await _sut.CheckAvailabilityAsync(new CarAvailabilityRequestDto { CarId = car.Id });
         Assert.That(availability.IsAvailable, Is.False);
     }

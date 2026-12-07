@@ -1,0 +1,21 @@
+@page "/status/{code:int}"
+@attribute [Microsoft.AspNetCore.Authorization.AllowAnonymous]
+@* Vises ved fejlkoder som 404 (siden findes ikke). Sat op i Program.cs med UseStatusCodePagesWithReExecute. *@
+@{
+    var code = RouteData.Values["code"]?.ToString();
+    var notFound = code == "404";
+    ViewData["Title"] = notFound ? "Siden findes ikke" : "Der skete en fejl";
+}
+<div class="status-page">
+    <p class="status-code">@code</p>
+    <h1>@(notFound ? "Vi kunne ikke finde siden" : "Noget gik galt")</h1>
+    <p class="muted">
+        @(notFound
+            ? "Linket kan være forkert, eller siden er flyttet. Prøv at finde en bil eller gå til forsiden."
+            : "Prøv igen om lidt. Bliver ved at ske, så kontakt os.")
+    </p>
+    <div class="button-row center">
+        <a class="btn btn-gold" asp-page="/Cars/Index">Find en bil</a>
+        <a class="btn btn-outline-gold" asp-page="/Index">Til forsiden</a>
+    </div>
+</div>

@@ -7,8 +7,6 @@ using HotChocolate;
 using HotChocolate.Execution;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Npgsql;
-using Testcontainers.PostgreSql;
 
 namespace CarRental.CarService.Tests;
 
@@ -21,20 +19,15 @@ namespace CarRental.CarService.Tests;
 [TestFixture]
 public class CarGraphQLIntegrationTests
 {
-    private PostgreSqlContainer _postgres = null!;
     private IRequestExecutor _graphql = null!;
     private ServiceProvider _services = null!;
 
     [OneTimeSetUp]
-    public async Task StartPostgresAndBuildSchema()
+    public async Task SeedAndBuildSchema()
     {
-        _postgres = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
-        await _postgres.StartAsync();
-
-        var connectionString = new NpgsqlConnectionStringBuilder(_postgres.GetConnectionString())
-        {
-            Database = "car_graphql_test"
-        }.ConnectionString;
+        // Fælles container (se TestDatabase). Tabellerne tømmes, så testdata er som ved opstart.
+        await TestDatabase.ClearAsync();
+        var connectionString = TestDatabase.ConnectionString;
 
         // Samme registreringer som Program.cs, bortset fra Ollama.
         var services = new ServiceCollection();
@@ -46,10 +39,9 @@ public class CarGraphQLIntegrationTests
         services.AddGraphQLServer().AddQueryType<CarQueries>();
         _services = services.BuildServiceProvider();
 
-        // Opret tabeller, indsæt de 10 testbiler og byg read-modellen, ligesom ved opstart.
+        // Indsæt testbilerne og byg read-modellen, ligesom ved opstart.
         await using (var db = await _services.GetRequiredService<IDbContextFactory<CarDbContext>>().CreateDbContextAsync())
         {
-            await db.Database.EnsureCreatedAsync();
             await CarSeedData.SeedAsync(db);
             await CarListingProjector.RebuildAsync(db);
         }
@@ -58,10 +50,9 @@ public class CarGraphQLIntegrationTests
     }
 
     [OneTimeTearDown]
-    public async Task StopPostgres()
+    public async Task DisposeServices()
     {
         await _services.DisposeAsync();
-        await _postgres.DisposeAsync();
     }
 
     // Sender en GraphQL-query og returnerer svaret som JSON (samme format som klienten får).
@@ -81,9 +72,10 @@ public class CarGraphQLIntegrationTests
     {
         var json = await QueryAsync("{ cars { carId pricePerDay } }");
 
-        // Bil 3, 4, 5 og 8 er udlejet, reserveret eller på værksted og må ikke komme med.
+        // Kun bil 8 (på værksted) er ude af drift. Reservationer betyder kun noget, når der søges på dato.
+        // Samme pris (1299 kr.) sorteres efter id: 18 før 27.
         Assert.That(CarIds(json.GetProperty("data").GetProperty("cars")),
-            Is.EqualTo(new[] { 2, 1, 6, 9, 10, 7 }));
+            Is.EqualTo(new[] { 11, 2, 12, 1, 4, 3, 13, 14, 15, 5, 9, 10, 6, 7, 16, 17, 18, 27, 21, 19, 22, 23, 24, 25, 26, 20 }));
     }
 
     [Test]
@@ -91,7 +83,7 @@ public class CarGraphQLIntegrationTests
     {
         var json = await QueryAsync("{ cars(onlyAvailable: false) { carId } }");
 
-        Assert.That(json.GetProperty("data").GetProperty("cars").GetArrayLength(), Is.EqualTo(10));
+        Assert.That(json.GetProperty("data").GetProperty("cars").GetArrayLength(), Is.EqualTo(27));
     }
 
     [Test]
@@ -102,6 +94,39 @@ public class CarGraphQLIntegrationTests
         var cars = json.GetProperty("data").GetProperty("cars");
         Assert.That(CarIds(cars), Is.EqualTo(new[] { 10 }));
         Assert.That(cars[0].GetProperty("displayName").GetString(), Is.EqualTo("Volkswagen Caravelle"));
+    }
+
+    // ---------- datosøgning og sortering ----------
+
+    [Test]
+    public async Task CarsPage_WithPeriod_ExcludesCarReservedInThatPeriod()
+    {
+        // Bil 5 (Audi Q5) er reserveret 20.-27. december i testdata.
+        var json = await QueryAsync(
+            "{ carsPage(type: SUV, from: \"2026-12-21T10:00:00Z\", to: \"2026-12-22T10:00:00Z\") { totalCount items { carId } } }");
+
+        var page = json.GetProperty("data").GetProperty("carsPage");
+        Assert.That(CarIds(page.GetProperty("items")), Is.EqualTo(new[] { 6, 16, 17, 18, 19, 20 }));
+    }
+
+    [Test]
+    public async Task CarsPage_PeriodWithoutReservation_IncludesTheCar()
+    {
+        var json = await QueryAsync(
+            "{ carsPage(type: SUV, from: \"2027-01-05T10:00:00Z\", to: \"2027-01-08T10:00:00Z\") { items { carId } } }");
+
+        Assert.That(CarIds(json.GetProperty("data").GetProperty("carsPage").GetProperty("items")), Does.Contain(5));
+    }
+
+    [Test]
+    public async Task CarsPage_SortPriceDesc_SortsBeforePaging()
+    {
+        var json = await QueryAsync("{ carsPage(sort: \"price-desc\", page: 1, pageSize: 2) { totalCount items { carId } } }");
+
+        var page = json.GetProperty("data").GetProperty("carsPage");
+        // De to dyreste i hele flåden, ikke de to dyreste på en side sorteret efter pris.
+        Assert.That(CarIds(page.GetProperty("items")), Is.EqualTo(new[] { 20, 26 }));
+        Assert.That(page.GetProperty("totalCount").GetInt32(), Is.EqualTo(26));
     }
 
     // ---------- carById ----------
@@ -140,7 +165,7 @@ public class CarGraphQLIntegrationTests
         // Kun ledige biler med mindst 5 pladser og højst 700 kr/dag, billigste først.
         var ids = result.GetProperty("recommendations").EnumerateArray()
             .Select(r => r.GetProperty("car").GetProperty("carId").GetInt32()).ToArray();
-        Assert.That(ids, Is.EqualTo(new[] { 1, 6 }));
+        Assert.That(ids, Is.EqualTo(new[] { 12, 1, 4 }));
     }
 
     // ---------- skema-validering ----------

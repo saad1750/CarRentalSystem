@@ -34,6 +34,9 @@ spec:
               value: "Host=payment-db;Database=paymentdb;Username=$(POSTGRES_USER);Password=$(POSTGRES_PASSWORD)"
             - name: Jwt__Key
               valueFrom: { secretKeyRef: { name: carrental-secrets, key: JWT_KEY } }
+            # REST-tjek af bookingens pris og ejer før betaling.
+            - name: Services__Booking
+              value: "http://booking-service:8080/"
           # readiness: få trafik først når appen lytter. liveness: genstart hvis den hænger.
           readinessProbe:
             tcpSocket: { port: 8080 }

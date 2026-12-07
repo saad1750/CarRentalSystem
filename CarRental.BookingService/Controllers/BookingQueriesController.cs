@@ -54,10 +54,18 @@ public class BookingQueriesController : ControllerBase
 
     // Personale: oversigt over bookinger, fx alle ventende eller alle for én bil i en periode.
     // Eksempel: GET /api/v1/bookings?status=Pending&carId=2&page=1&pageSize=20
+    // Personalesidens faner: ?view=pickups|returns|active|overdue|all (&day=2026-12-07)
+    // Søgning: &search=porsche (bookingnr. eller bil) og &customerIds=2&customerIds=5
     [HttpGet]
     [Authorize(Roles = StaffRoles)]
     public async Task<ActionResult<IReadOnlyList<BookingView>>> Search([FromQuery] BookingFilter filter) =>
         Paged(await _queries.SearchAsync(filter));
+
+    // Personale: antal bookinger i hver visning (til fanerne på personalesiden).
+    [HttpGet("summary")]
+    [Authorize(Roles = StaffRoles)]
+    public async Task<ActionResult<Dictionary<string, int>>> Summary([FromQuery] DateTime? day) =>
+        Ok(await _queries.CountByViewAsync(day));
 
     private ActionResult<IReadOnlyList<BookingView>> Paged(PagedResult<BookingView> result)
     {

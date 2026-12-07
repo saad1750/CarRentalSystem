@@ -37,7 +37,7 @@ public class CarController : ControllerBase
     }
 
     // Krav: søgning/filtrering. Læser read-modellen (samme data som GraphQL "carsPage").
-    // startDate/endDate tages imod for bagudkompatibilitet; ledighed i perioden afgøres af Booking Service.
+    // startDate/endDate: kun biler uden reservation i perioden (krav: søg på dato).
     //
     // Sidevisning: ?page=1&pageSize=20 (standard 20, maks. 100). Body er stadig et JSON-array
     // (v1-kontrakten), og antal/sider sendes som headers: X-Total-Count, X-Page, X-Page-Size, X-Total-Pages.
@@ -56,7 +56,7 @@ public class CarController : ControllerBase
     {
         var (p, size) = PagedResult<CarListing>.Normalize(page, pageSize);
         var result = await _queries.SearchPageAsync(
-            new CarSearchCriteria(location, type, maxPricePerDay, minPassengers), p, size, ct);
+            new CarSearchCriteria(location, type, maxPricePerDay, minPassengers, From: startDate, To: endDate), p, size, ct);
 
         AddPaginationHeaders(result);
         return Ok(result.Items.Select(CarSummaryDto.From));
@@ -104,19 +104,25 @@ public class CarController : ControllerBase
         return Ok(result);
     }
 
-    // Kaldes af Booking Service når en booking oprettes.
+    // Perioden en bil reserveres eller frigives for.
+    public record ReservationRequest(DateTime StartDate, DateTime EndDate);
+
+    // Kaldes af Booking Service når en booking oprettes. 409 hvis perioden overlapper en anden reservation.
     [HttpPost("{carId:int}/reserve")]
-    public async Task<IActionResult> Reserve(int carId)
+    public async Task<IActionResult> Reserve(int carId, ReservationRequest request)
     {
-        var success = await _carService.TryReserveAsync(carId);
-        return success ? Ok() : Conflict("Car is no longer available.");
+        if (request.EndDate <= request.StartDate)
+            return BadRequest("End date must be after start date.");
+
+        var success = await _carService.TryReserveAsync(carId, request.StartDate, request.EndDate);
+        return success ? Ok() : Conflict("Car is already booked in this period.");
     }
 
-    // Kaldes af Booking Service ved annullering eller fejlet betaling.
+    // Kaldes af Booking Service ved annullering, fejlet betaling eller aflevering.
     [HttpPost("{carId:int}/release")]
-    public async Task<IActionResult> Release(int carId)
+    public async Task<IActionResult> Release(int carId, ReservationRequest request)
     {
-        await _carService.ReleaseAsync(carId);
+        await _carService.ReleaseAsync(carId, request.StartDate, request.EndDate);
         return Ok();
     }
 

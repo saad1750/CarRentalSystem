@@ -3,17 +3,39 @@
 @{
     ViewData["Title"] = "Find bil";
     var canBook = !User.IsInRole("Admin") && !User.IsInRole("Employee");
+    var today = DateTime.Today.ToString("yyyy-MM-dd");
+    // Valgte datoer sendes med til booking-siden, så kunden ikke skal vælge dem igen.
+    var fromParam = Model.HasPeriod ? Model.From!.Value.ToString("yyyy-MM-dd") : null;
+    var toParam = Model.HasPeriod ? Model.To!.Value.ToString("yyyy-MM-dd") : null;
 }
 
 @* Søgning og AI-anbefaling går til Car Service via GraphQL (CarGraphQLClient). *@
 <section class="search-hero">
-    <h1>Lej en bil</h1>
-    <p>Søg blandt ledige biler – eller lad vores AI anbefale en bil ud fra jeres behov.</p>
+    @if (canBook)
+    {
+        <h1>Lej en bil</h1>
+        <p>Søg blandt ledige biler – eller lad vores AI anbefale en bil ud fra jeres behov.</p>
+    }
+    else
+    {
+        @* Personale: samme søgning, men uden booking og AI (det er kundens forløb). *@
+        <h1>Biloversigt</h1>
+        <p>Ledige biler lige nu – fx når en kunde i skranken spørger. Kunder booker selv online.</p>
+    }
 
-    <form method="get" class="search-bar search-bar-4">
+    <form method="get" class="search-bar search-bar-6">
+        <input type="hidden" asp-for="Sort" />
         <div class="search-field">
-            <label asp-for="Location">Afhentning</label>
+            <label asp-for="Location">Afhentningssted</label>
             <input asp-for="Location" placeholder="By, fx København" />
+        </div>
+        <div class="search-field">
+            <label asp-for="From">Afhentning dato</label>
+            <input asp-for="From" type="date" min="@today" />
+        </div>
+        <div class="search-field">
+            <label asp-for="To">Aflevering dato</label>
+            <input asp-for="To" type="date" min="@today" />
         </div>
         <div class="search-field">
             <label asp-for="Type">Biltype</label>
@@ -27,7 +49,14 @@
         </div>
         <div class="search-field">
             <label asp-for="MaxPrice">Maks. pris/dag</label>
-            <input asp-for="MaxPrice" type="number" min="0" step="1" placeholder="kr." />
+            @* Faste prisniveauer i stedet for et talfelt, hvor pilene kun går 1 kr. ad gangen. *@
+            <select asp-for="MaxPrice">
+                <option value="">Alle priser</option>
+                @foreach (var price in new[] { 300, 500, 800, 1000, 1500, 2000, 3000 })
+                {
+                    <option value="@price">Op til @Labels.Kr(price)</option>
+                }
+            </select>
         </div>
         <div class="search-field">
             <label asp-for="MinPassengers">Pladser</label>
@@ -36,64 +65,94 @@
         <button type="submit" class="btn btn-primary btn-search">Vis biler</button>
     </form>
 
-    <form method="post" asp-page-handler="Recommend" class="search-bar search-bar-secondary">
-        <div class="search-field">
-            <label asp-for="Passengers">Personer</label>
-            <input asp-for="Passengers" type="number" min="1" max="9" />
-        </div>
-        <div class="search-field">
-            <label asp-for="RecommendMaxPrice">Maks. pris/dag</label>
-            <input asp-for="RecommendMaxPrice" type="number" min="1" step="1" />
-        </div>
-        <div class="search-field">
-            <label asp-for="Wishes">Jeres ønsker</label>
-            <input asp-for="Wishes" maxlength="300" placeholder="fx familieferie med meget bagage" />
-        </div>
-        <button type="submit" class="btn btn-outline-light btn-search">✨ AI-anbefaling</button>
-    </form>
+    @* AI-anbefalingen ligger nu i den flydende knap nederst til højre (Shared/_AiWidget.cshtml). *@
+    @if (canBook)
+    {
+        <p class="ai-hint">
+            Usikker på hvilken bil I skal vælge?
+            <button type="button" class="btn btn-outline-gold btn-small" data-ai-open>@Icons.Sparkle Spørg vores AI</button>
+        </p>
+    }
 </section>
 
 @if (Model.Error is not null)
 {
     <div class="alert alert-error">@Model.Error</div>
 }
+@if (Model.DateError is not null)
+{
+    <div class="alert alert-error">@Model.DateError Viser alle biler i stedet.</div>
+}
 
 @if (Model.Recommendation is { } rec)
 {
-    <div class="results-head">
+    <div class="results-head" id="anbefaling">
         <h2>Anbefalet til jer</h2>
         <span class="muted">@(rec.Source == "AI" ? "af AI (Ollama)" : "AI er ikke tilgængelig – her er de billigste passende biler")</span>
     </div>
     @if (rec.Recommendations.Count == 0)
     {
-        <div class="card"><p class="muted">Ingen ledige biler matcher.</p></div>
+        <div class="empty-state"><p class="muted">Ingen ledige biler matcher jeres ønsker. Prøv en højere pris eller færre personer.</p></div>
     }
     <div class="car-grid rec-grid">
         @foreach (var r in rec.Recommendations)
         {
-            <partial name="_CarCard" model="r.Car" view-data='new ViewDataDictionary(ViewData) { ["Reason"] = r.Reason, ["CanBook"] = canBook }' />
+            <partial name="_CarCard" model="r.Car" view-data='new ViewDataDictionary(ViewData) { ["Reason"] = r.Reason, ["CanBook"] = canBook, ["From"] = fromParam, ["To"] = toParam }' />
         }
     </div>
 }
 
-<div class="results-head">
-    <h2>Ledige biler</h2>
-    <span class="muted">@Model.Cars.TotalCount biler</span>
-    @if (Model.IsFiltered)
-    {
-        <a class="btn btn-link" asp-page="/Cars/Index">Nulstil filtre</a>
-    }
+<div class="results-head results-head-bar">
+    <div>
+        <h2>Ledige biler</h2>
+        <span class="muted">@Model.Cars.TotalCount @(Model.Cars.TotalCount == 1 ? "bil" : "biler")@(Model.HasPeriod ? $" ledige {Model.PeriodLabel}" : "")</span>
+    </div>
+
+    @* Sortering: GET-formular med de nuværende filtre som skjulte felter, sendes når man vælger. *@
+    <form method="get" class="sort-form">
+        <input type="hidden" asp-for="Location" />
+        <input type="hidden" asp-for="Type" />
+        <input type="hidden" asp-for="MaxPrice" />
+        <input type="hidden" asp-for="MinPassengers" />
+        <input type="hidden" name="From" value="@fromParam" />
+        <input type="hidden" name="To" value="@toParam" />
+        <label for="sort">Sortér</label>
+        <select id="sort" name="Sort" onchange="this.form.submit()">
+            @foreach (var (value, label) in CarRental.Web.Pages.Cars.IndexModel.SortOptions)
+            {
+                <option value="@value" selected="@(value == (Model.Sort ?? ""))">@label</option>
+            }
+        </select>
+        <noscript><button type="submit" class="btn btn-small btn-outline-gold">Sortér</button></noscript>
+    </form>
 </div>
+
+@{ var chips = Model.ActiveFilters(); }
+@if (chips.Count > 0)
+{
+    <div class="filter-chips" aria-label="Valgte filtre">
+        @foreach (var (label, removeUrl) in chips)
+        {
+            <a class="chip" href="@removeUrl" aria-label="Fjern filter: @label">@label <span aria-hidden="true">×</span></a>
+        }
+        <a class="chip-clear" asp-page="/Cars/Index">Nulstil alle</a>
+    </div>
+}
 
 @if (Model.Cars.Items.Count == 0 && Model.Error is null)
 {
-    <div class="card"><p class="muted">Ingen ledige biler matcher søgningen.</p></div>
+    <div class="empty-state">
+        @Icons.Car
+        <h3>Ingen ledige biler matcher</h3>
+        <p class="muted">Prøv en højere pris, færre pladser eller en anden biltype.</p>
+        <a class="btn btn-outline-gold" asp-page="/Cars/Index">Se alle biler</a>
+    </div>
 }
 
 <div class="car-grid">
     @foreach (var car in Model.Cars.Items)
     {
-        <partial name="_CarCard" model="car" view-data='new ViewDataDictionary(ViewData) { ["CanBook"] = canBook }' />
+        <partial name="_CarCard" model="car" view-data='new ViewDataDictionary(ViewData) { ["CanBook"] = canBook, ["From"] = fromParam, ["To"] = toParam }' />
     }
 </div>
 

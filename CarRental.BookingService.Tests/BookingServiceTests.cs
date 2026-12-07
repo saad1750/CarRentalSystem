@@ -228,6 +228,32 @@ public class BookingServiceTests
         Assert.That(result.Booking.CancellationFee, Is.EqualTo(400m)); // 25% af 4 x 400
     }
 
+    // Security: en kunde må kun annullere sine egne bookinger.
+    [Test]
+    public async Task Cancel_AnotherCustomersBooking_IsForbidden_AndNothingChanges()
+    {
+        var booking = (await _sut.CreateBookingAsync(CustomerId, CarId, DateTime.UtcNow.AddDays(5), DateTime.UtcNow.AddDays(7))).Booking!;
+
+        var result = await _sut.CancelBookingAsync(booking.Id, requestedByCustomerId: CustomerId + 1);
+
+        Assert.That(result.Success, Is.False);
+        Assert.That(result.IsForbidden, Is.True);
+        await using var db = new BookingDbContext(_options);
+        Assert.That((await db.Bookings.FindAsync(booking.Id))!.Status, Is.EqualTo(BookingStatus.Pending));
+        Assert.That(_cars.Released, Does.Not.Contain(CarId));
+    }
+
+    [Test]
+    public async Task Cancel_OwnBooking_AsCustomer_Succeeds()
+    {
+        var booking = (await _sut.CreateBookingAsync(CustomerId, CarId, DateTime.UtcNow.AddDays(5), DateTime.UtcNow.AddDays(7))).Booking!;
+
+        var result = await _sut.CancelBookingAsync(booking.Id, requestedByCustomerId: CustomerId);
+
+        Assert.That(result.Success, Is.True);
+        Assert.That(result.Booking!.Status, Is.EqualTo(BookingStatus.CancelledFree));
+    }
+
     // Saga-kompensation: annullering sender booking.cancelled, så Payment Service refunderer.
     [Test]
     public async Task Cancel_Free_PublishesBookingCancelledWithFullRefund()
@@ -721,7 +747,7 @@ public class FakeCarServiceClient : ICarServiceClient
             Id = carId, Make = "Toyota", Model = Model, Type = CarType.Compact, Location = "København"
         });
 
-    public Task<bool> TryReserveAsync(int carId)
+    public Task<bool> TryReserveAsync(int carId, DateTime start, DateTime end)
     {
         if (ReserveSucceeds) Reserved.Add(carId);
         return Task.FromResult(ReserveSucceeds);
@@ -730,7 +756,7 @@ public class FakeCarServiceClient : ICarServiceClient
     // Sæt til false for at simulere, at Car Service er nede.
     public bool ReleaseSucceeds { get; set; } = true;
 
-    public Task<bool> ReleaseAsync(int carId)
+    public Task<bool> ReleaseAsync(int carId, DateTime start, DateTime end)
     {
         if (ReleaseSucceeds) Released.Add(carId);
         return Task.FromResult(ReleaseSucceeds);

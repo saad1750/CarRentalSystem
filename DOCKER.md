@@ -101,21 +101,22 @@ Alle id'er er tal i kronologisk rækkefølge, og alle brugere har kodeordet **`T
 |---|---|---|---|---|---|
 | 1 | Peugeot 208 | Economy | 5 | 279 | Available |
 | 2 | Fiat 500 | Economy | 4 | 249 | Available |
-| 3 | Toyota Corolla | Compact | 5 | 379 | RentedOut (booking 5) |
-| 4 | Hyundai i30 | Compact | 5 | 359 | Reserved (booking 7) |
-| 5 | Audi Q5 | SUV | 5 | 749 | Reserved (booking 8) |
-| 6 | Toyota RAV4 Hybrid | SUV | 5 | 649 | Available |
+| 3 | Toyota Corolla | Compact | 5 | 379 | Available – reserveret 14.–20. nov. (booking 5) |
+| 4 | Hyundai i30 | Compact | 5 | 359 | Available – reserveret 28. nov.–1. dec. (booking 7) |
+| 5 | Audi Q5 | SUV | 5 | 749 | Available – reserveret 20.–27. dec. (booking 8) |
+| 6 | Mercedes-Benz GLC | SUV | 5 | 949 | Available |
 | 7 | BMW 5 Series | Luxury | 5 | 1099 | Available |
 | 8 | Polestar 2 | Luxury | 5 | 949 | **InMaintenance** (kan ikke bookes) |
 | 9 | Mercedes-Benz Vito Tourer | Van | 8 | 849 | Available |
 | 10 | Volkswagen Caravelle | Van | 9 | 899 | Available |
+| 11–27 | 17 flere biler: Audi, BMW, Mercedes, Porsche, Ford Mustang m.fl. | Alle typer | 4–7 | 229–3.499 | Available (se `CarSeedData.cs`) |
 
 **Bookinger** (Booking Service) og **betalinger** (Payment Service – betaling *n* hører til booking *n*)
 
 | Id | Kunde | Bil | Periode | Status | Betaling |
 |---|---|---|---|---|---|
 | 1 | 1 Lars | 1 Peugeot | 5.–8. sep. | Completed | 837 kr, Succeeded |
-| 2 | 2 Mette | 6 RAV4 | 12.–19. sep. | Completed | 4.543 kr, Succeeded |
+| 2 | 2 Mette | 6 GLC | 12.–19. sep. | Completed | 6.643 kr, Succeeded |
 | 3 | 3 Ahmed | 9 Vito | 2.–4. okt. | Completed | 1.698 kr, Succeeded |
 | 4 | 7 Jonas | 7 BMW | 5.–7. nov. | CancelledFree | 2.198 kr, Refunded |
 | 5 | 4 Sofie | 3 Corolla | 14.–20. nov. | PickedUp | 2.274 kr, Succeeded |
@@ -123,7 +124,7 @@ Alle id'er er tal i kronologisk rækkefølge, og alle brugere har kodeordet **`T
 | 7 | 5 Rasmus | 4 i30 | 28. nov.–1. dec. | Confirmed | 1.077 kr, Succeeded |
 | 8 | 6 Fatima | 5 Q5 | 20.–27. dec. | Confirmed | 5.243 kr, Succeeded |
 | 9 | 1 Lars | 2 Fiat | 5.–6. dec. | Failed | 249 kr, Failed (Card declined) |
-| 10 | 3 Ahmed | 6 RAV4 | 10.–13. dec. | Failed | 1.947 kr, Failed (Insufficient funds) |
+| 10 | 3 Ahmed | 6 GLC | 10.–13. dec. | Failed | 2.847 kr, Failed (Insufficient funds) |
 
 **Hurtig test i Swagger:** `POST /api/booking` (port 6003) med `{"customerId": 1, "carId": 7, "startDate": "2027-01-10T10:00:00", "endDate": "2027-01-12T10:00:00"}`, og betal med `POST /api/v1/payments` (port 6005) med `{"bookingId": <id fra svaret>, "amount": 2198}`. Prøv kunde 9 eller 10, eller bil 8, for at se reglerne afvise.
 

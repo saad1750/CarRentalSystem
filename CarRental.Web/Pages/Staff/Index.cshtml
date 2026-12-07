@@ -1,0 +1,171 @@
+@page
+@model CarRental.Web.Pages.Staff.IndexModel
+@{
+    ViewData["Title"] = "Udlevering og aflevering";
+    var todayView = Model.Tab is "pickups" or "returns";
+}
+
+<section class="hero">
+    <h1>Udlevering og aflevering</h1>
+    <p class="muted">Bookinger bekræftes automatisk, når kunden har betalt. Her registrerer du, når bilen hentes og afleveres – og tager dig af undtagelser.</p>
+</section>
+
+@if (Model.ActionError is not null)
+{
+    <div class="alert alert-error">@Model.ActionError</div>
+}
+@if (Model.Error is not null)
+{
+    <div class="alert alert-error">@Model.Error</div>
+}
+
+@* Faner med antal. "Forsinkede" bliver rød, når der er nogen. *@
+<nav class="tabs" aria-label="Visninger">
+    @foreach (var (key, label, _) in CarRental.Web.Pages.Staff.IndexModel.Views)
+    {
+        var count = Model.Counts.GetValueOrDefault(key);
+        <a class="tab @(key == Model.Tab ? "is-active" : "") @(key == "overdue" && count > 0 ? "is-alert" : "")"
+           asp-page="/Staff/Index" asp-route-view="@key" aria-current="@(key == Model.Tab ? "page" : null)">
+            @label <span class="tab-count">@count</span>
+        </a>
+    }
+</nav>
+
+<div class="card table-card">
+    <div class="page-toolbar">
+        <p class="muted toolbar-hint">@Model.CurrentHint</p>
+        <form method="get" class="toolbar-actions">
+            <input type="hidden" name="view" value="@Model.Tab" />
+            <input type="search" name="search" value="@Model.Search" class="toolbar-search"
+                   placeholder="Kunde, email, bookingnr. eller bil" aria-label="Søg bookinger" />
+            <button type="submit" class="btn btn-outline-gold">Søg</button>
+            @if (!string.IsNullOrWhiteSpace(Model.Search))
+            {
+                <a class="btn btn-link" asp-page="/Staff/Index" asp-route-view="@Model.Tab">Ryd</a>
+            }
+        </form>
+    </div>
+
+    @if (Model.Result.Items.Count == 0 && Model.Error is null)
+    {
+        <div class="empty-state">
+            @Icons.Calendar
+            <h3>@(string.IsNullOrWhiteSpace(Model.Search) ? "Intet her lige nu" : "Ingen bookinger matcher søgningen")</h3>
+            <p class="muted">@(Model.Tab == "overdue" ? "Ingen biler er forsinkede." : "Prøv en anden fane eller søgning.")</p>
+        </div>
+    }
+    else if (Model.Result.Items.Count > 0)
+    {
+        <table class="table">
+            <thead><tr><th>#</th><th>Kunde</th><th>Bil</th><th>@(todayView ? "Tidspunkt" : "Periode")</th><th>Status</th><th>Betaling</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var b in Model.Result.Items)
+                {
+                    var (text, css) = Labels.BookingStatus(b.Status);
+                    var customer = Model.CustomerOf(b);
+                    var overdue = CarRental.Web.Pages.Staff.IndexModel.IsOverdue(b);
+                    var start = b.StartDate.ToLocalTime();
+                    var end = b.EndDate.ToLocalTime();
+                    <tr class="@(overdue ? "row-alert" : "")">
+                        <td>@b.Id</td>
+                        <td>
+                            <strong>@(customer?.FullName ?? $"Kunde #{b.CustomerId}")</strong>
+                            @if (customer is not null)
+                            {
+                                <br /><span class="muted">@customer.Email</span>
+                                @if (!customer.IsEligibleToRent)
+                                {
+                                    <br /><span class="status status-error">Må ikke leje (alder/kørekort)</span>
+                                }
+                            }
+                        </td>
+                        <td class="car-cell">
+                            <img src="@Labels.CarPhoto(b.CarMake ?? "", b.CarModel ?? "")" onerror="carImgFallback(this)" data-fallback="@Labels.CarFallbacks(b.CarType)" alt="" class="thumb" />
+                            <div>@b.CarMake @b.CarModel<br /><span class="muted">@Labels.CarType(b.CarType)</span></div>
+                        </td>
+                        <td>
+                            @if (Model.Tab == "pickups")
+                            {
+                                <span>Hentes kl. @start.ToString("HH:mm")</span><br /><span class="muted">til @end.ToString("dd-MM")</span>
+                            }
+                            else if (Model.Tab == "returns")
+                            {
+                                <span>Afleveres kl. @end.ToString("HH:mm")</span><br /><span class="muted">hentet @start.ToString("dd-MM")</span>
+                            }
+                            else
+                            {
+                                <span>@start.ToString("dd-MM") – @end.ToString("dd-MM-yyyy")</span><br /><span class="muted">@b.DurationInDays dage</span>
+                            }
+                        </td>
+                        <td>
+                            <span class="status @css">@text</span>
+                            @if (overdue)
+                            {
+                                <br /><span class="status status-error">Forsinket @Math.Max(1, (int)(DateTime.Now - end).TotalHours) t</span>
+                            }
+                            @if (b.RefundRequired)
+                            {
+                                <br /><span class="status status-error">Skal refunderes</span>
+                            }
+                        </td>
+                        <td>
+                            @Labels.Kr(b.TotalPrice)<br />
+                            @if (Model.PaymentOf(b) is { } pay)
+                            {
+                                var (payText, payCss) = CarRental.Web.Pages.Payment.IndexModel.Describe(pay.Status);
+                                <span class="status @payCss">@payText</span>
+                                @if (pay.RefundedAmount is not null)
+                                {
+                                    <br /><span class="muted">Tilbage: @Labels.Kr2(pay.RefundedAmount.Value)</span>
+                                }
+                            }
+                            else
+                            {
+                                <span class="muted">Ikke betalt</span>
+                            }
+                        </td>
+                        <td class="actions">
+                            <form method="post" asp-page-handler="Action" asp-route-view="@Model.Tab" asp-route-search="@Model.Search" asp-route-p="@Model.PageNumber" class="inline">
+                                <input type="hidden" name="bookingId" value="@b.Id" />
+                                @if (b.Status == BookingStatus.Confirmed)
+                                {
+                                    <button name="command" value="pickup" class="btn btn-primary btn-small"
+                                            data-confirm="Udlever @b.CarMake @b.CarModel til @(customer?.FullName ?? "kunden")? Husk at tjekke kørekort og ID og gennemgå bilen for skader.">Udlever</button>
+                                }
+                                @if (b.Status == BookingStatus.PickedUp)
+                                {
+                                    <button name="command" value="return" class="btn btn-primary btn-small"
+                                            data-confirm="Modtag @b.CarMake @b.CarModel? Tjek bilen for nye skader, benzin og kilometer.">Modtag</button>
+                                }
+                                @if (b.Status == BookingStatus.Pending)
+                                {
+                                    <span class="muted small-inline">Venter på betaling</span>
+                                }
+                                @if (b.Status is BookingStatus.Pending or BookingStatus.Confirmed)
+                                {
+                                    <button name="command" value="cancel" class="btn btn-danger btn-small"
+                                            data-confirm="Booking @b.Id annulleres. Er den betalt, refunderes beløbet (minus evt. gebyr).">Annuller</button>
+                                }
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        @if (Model.Result.TotalPages > 1)
+        {
+            <nav class="pager" aria-label="Sider">
+                @if (Model.Result.Page > 1)
+                {
+                    <a class="btn btn-outline-light btn-small" asp-page="/Staff/Index" asp-route-view="@Model.Tab" asp-route-search="@Model.Search" asp-route-p="@(Model.Result.Page - 1)">← Forrige</a>
+                }
+                <span class="muted">Side @Model.Result.Page af @Model.Result.TotalPages · @Model.Result.TotalCount bookinger</span>
+                @if (Model.Result.Page < Model.Result.TotalPages)
+                {
+                    <a class="btn btn-outline-light btn-small" asp-page="/Staff/Index" asp-route-view="@Model.Tab" asp-route-search="@Model.Search" asp-route-p="@(Model.Result.Page + 1)">Næste →</a>
+                }
+            </nav>
+        }
+    }
+</div>

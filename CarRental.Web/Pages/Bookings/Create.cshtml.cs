@@ -35,13 +35,15 @@ public class CreateModel : PageModel
     public CarInfo? Car { get; private set; }
     public string? Error { get; private set; }
 
-    public async Task OnGetAsync(int carId, CancellationToken ct)
+    // start/end kommer fra bilsøgningen, hvis kunden søgte på datoer.
+    public async Task OnGetAsync(int carId, DateTime? start, DateTime? end, CancellationToken ct)
     {
+        var validPeriod = start is not null && end is not null && end > start && start.Value.Date >= DateTime.Today;
         Input = new InputModel
         {
             CarId = carId,
-            StartDate = DateTime.Today.AddDays(7),
-            EndDate = DateTime.Today.AddDays(10),
+            StartDate = validPeriod ? start!.Value.Date : DateTime.Today.AddDays(7),
+            EndDate = validPeriod ? end!.Value.Date : DateTime.Today.AddDays(10),
             IdempotencyKey = Guid.NewGuid().ToString()
         };
         await LoadCarAsync(ct);
@@ -73,7 +75,7 @@ public class CreateModel : PageModel
         }
 
         // Saga: bookingen er "Pending", indtil betalingen er gennemført.
-        return RedirectToPage("/Payment/Index", new { bookingId = result.Booking.Id, amount = result.Booking.TotalPrice });
+        return RedirectToPage("/Payment/Index", new { bookingId = result.Booking.Id });
     }
 
     // Bilens oplysninger til venstre på siden (REST: GET /api/v1/cars/{id}).

@@ -1,0 +1,152 @@
+@page
+@model CarRental.Web.Pages.Admin.Employees.IndexModel
+@{
+    ViewData["Title"] = "Medarbejdere";
+}
+
+<section class="hero">
+    <h1>Medarbejdere</h1>
+    <p class="muted">Personalet, der kan logge ind og stå for udlevering og aflevering. Nye medarbejdere får altid rollen Medarbejder – ikke Admin.</p>
+</section>
+
+@if (Model.Error is not null)
+{
+    <div class="alert alert-error">@Model.Error</div>
+}
+
+<div class="card table-card">
+    <div class="page-toolbar">
+        <h2>Alle medarbejdere <span class="muted">(@Model.Employees.Count)</span></h2>
+        <div class="toolbar-actions">
+            <input type="search" class="toolbar-search" placeholder="Søg navn eller email" data-table-search="employees-table" aria-label="Søg medarbejdere" />
+            <button type="button" class="btn btn-gold" data-open-dialog="create-dialog">+ Ny medarbejder</button>
+        </div>
+    </div>
+
+    @if (Model.Employees.Count == 0)
+    {
+        <div class="empty-state">
+            @Icons.Users
+            <h3>Ingen medarbejdere endnu</h3>
+            <p class="muted">Opret den første, så de kan logge ind og tage sig af udlevering og aflevering.</p>
+        </div>
+    }
+    else
+    {
+        <table class="table" id="employees-table">
+            <thead><tr><th>#</th><th>Navn</th><th>Email</th><th>Arbejdssted</th><th>Oprettet</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var e in Model.Employees)
+                {
+                    <tr>
+                        <td>@e.Id</td>
+                        <td><strong>@e.FullName</strong></td>
+                        <td>@e.Email</td>
+                        <td>@e.AssignedLocation</td>
+                        <td>@e.CreatedAt.ToLocalTime().ToString("dd-MM-yyyy")</td>
+                        <td class="actions">
+                            <button type="button" class="btn btn-outline-light btn-small" data-edit-employee
+                                    data-id="@e.Id" data-name="@e.FullName" data-email="@e.Email" data-location="@e.AssignedLocation">Ret</button>
+                            <form method="post" asp-page-handler="Delete" class="inline"
+                                  data-confirm="@e.FullName (@e.Email) slettes og kan ikke længere logge ind.">
+                                <input type="hidden" name="id" value="@e.Id" />
+                                <input type="hidden" name="name" value="@e.FullName" />
+                                <button type="submit" class="btn btn-danger btn-small">Slet</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+@* ---------- Ny medarbejder ---------- *@
+<dialog class="modal modal-form" id="create-dialog" aria-labelledby="create-title" data-auto-open="@(Model.OpenDialog == "create" ? "true" : null)">
+    <form method="post" asp-page-handler="Create" novalidate>
+        <h2 id="create-title">Ny medarbejder</h2>
+        @if (Model.OpenDialog == "create" && Model.DialogError is not null)
+        {
+            <div class="alert alert-error">@Model.DialogError</div>
+        }
+        <div class="field">
+            <label asp-for="Create.FullName">Fulde navn</label>
+            <input asp-for="Create.FullName" autocomplete="off" />
+            <span asp-validation-for="Create.FullName" class="field-error"></span>
+        </div>
+        <div class="field">
+            <label asp-for="Create.Email">Email</label>
+            <input asp-for="Create.Email" type="email" autocomplete="off" placeholder="navn@carrental.dk" />
+            <span asp-validation-for="Create.Email" class="field-error"></span>
+        </div>
+        <div class="field">
+            <label asp-for="Create.Password">Kodeord</label>
+            <input asp-for="Create.Password" type="password" autocomplete="new-password" />
+            <span asp-validation-for="Create.Password" class="field-error"></span>
+        </div>
+        <div class="field">
+            <label asp-for="Create.AssignedLocation">Arbejdssted</label>
+            <input asp-for="Create.AssignedLocation" />
+            <span asp-validation-for="Create.AssignedLocation" class="field-error"></span>
+        </div>
+        <p class="muted small">Giv medarbejderen kodeordet personligt. De logger ind på den almindelige login-side.</p>
+        <div class="button-row modal-actions">
+            <button type="button" class="btn btn-outline-light" data-close-dialog>Fortryd</button>
+            <button type="submit" class="btn btn-primary">Opret medarbejder</button>
+        </div>
+    </form>
+</dialog>
+
+@* ---------- Ret medarbejder ---------- *@
+<dialog class="modal modal-form" id="edit-dialog" aria-labelledby="edit-title" data-auto-open="@(Model.OpenDialog == "edit" ? "true" : null)">
+    <form method="post" asp-page-handler="Edit" novalidate>
+        <h2 id="edit-title">Ret medarbejder</h2>
+        @if (Model.OpenDialog == "edit" && Model.DialogError is not null)
+        {
+            <div class="alert alert-error">@Model.DialogError</div>
+        }
+        <input type="hidden" asp-for="Edit.Id" />
+        <div class="field">
+            <label asp-for="Edit.FullName">Fulde navn</label>
+            <input asp-for="Edit.FullName" autocomplete="off" />
+            <span asp-validation-for="Edit.FullName" class="field-error"></span>
+        </div>
+        <div class="field">
+            <label asp-for="Edit.Email">Email</label>
+            <input asp-for="Edit.Email" type="email" autocomplete="off" />
+            <span asp-validation-for="Edit.Email" class="field-error"></span>
+        </div>
+        <div class="field">
+            <label asp-for="Edit.Password">Nyt kodeord <span class="muted">(valgfrit)</span></label>
+            <input asp-for="Edit.Password" type="password" autocomplete="new-password" placeholder="Tomt = behold det nuværende" />
+            <span asp-validation-for="Edit.Password" class="field-error"></span>
+        </div>
+        <div class="field">
+            <label asp-for="Edit.AssignedLocation">Arbejdssted</label>
+            <input asp-for="Edit.AssignedLocation" />
+            <span asp-validation-for="Edit.AssignedLocation" class="field-error"></span>
+        </div>
+        <div class="button-row modal-actions">
+            <button type="button" class="btn btn-outline-light" data-close-dialog>Fortryd</button>
+            <button type="submit" class="btn btn-primary">Gem ændringer</button>
+        </div>
+    </form>
+</dialog>
+
+@section Scripts {
+    <script>
+        // "Ret": fyld boksen med medarbejderens oplysninger fra rækken og åbn den.
+        document.querySelectorAll('[data-edit-employee]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var d = btn.dataset;
+                document.getElementById('Edit_Id').value = d.id;
+                document.getElementById('Edit_FullName').value = d.name;
+                document.getElementById('Edit_Email').value = d.email;
+                document.getElementById('Edit_AssignedLocation').value = d.location;
+                document.getElementById('Edit_Password').value = '';
+                document.querySelectorAll('#edit-dialog .field-error, #edit-dialog .alert').forEach(function (el) { el.textContent = ''; el.classList.remove('alert', 'alert-error'); });
+                document.getElementById('edit-dialog').showModal();
+            });
+        });
+    </script>
+}

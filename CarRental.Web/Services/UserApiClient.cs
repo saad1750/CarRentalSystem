@@ -21,11 +21,21 @@ public class UserApiClient : ApiClientBase
     public Task<ApiResult<CustomerInfo>> UpdateProfileAsync(int customerId, object request, CancellationToken ct = default) =>
         SendAsync<CustomerInfo>(() => Http.PutAsJsonAsync($"api/v1/users/{customerId}/profile", request, ct), ct);
 
-    // Kun Admin.
-    public Task<ApiResult<List<StaffInfo>>> GetAllStaffAsync(CancellationToken ct = default) =>
-        SendAsync<List<StaffInfo>>(() => Http.GetAsync("api/v1/users/staff", ct), ct);
+    // Kun admin: medarbejdere (User Service sætter selv rollen til Employee).
+    public Task<ApiResult<List<EmployeeInfo>>> GetEmployeesAsync(CancellationToken ct = default) =>
+        SendAsync<List<EmployeeInfo>>(() => Http.GetAsync("api/v1/users/employees", ct), ct);
 
-    // Kun Admin: opret ny admin eller medarbejder.
-    public Task<ApiResult<StaffInfo>> CreateStaffAsync(object request, CancellationToken ct = default) =>
-        SendAsync<StaffInfo>(() => Http.PostAsJsonAsync("api/v1/users/staff", request, ct), ct);
+    public Task<ApiResult<EmployeeInfo>> CreateEmployeeAsync(string fullName, string email, string password,
+        string assignedLocation, CancellationToken ct = default) =>
+        SendAsync<EmployeeInfo>(() => Http.PostAsJsonAsync("api/v1/users/employees",
+            new { fullName, email, password, assignedLocation }, ct), ct);
+
+    // password = null eller tomt beholder det nuværende kodeord.
+    public Task<ApiResult<EmployeeInfo>> UpdateEmployeeAsync(int id, string fullName, string email,
+        string assignedLocation, string? password, CancellationToken ct = default) =>
+        SendAsync<EmployeeInfo>(() => Http.PutAsJsonAsync($"api/v1/users/employees/{id}",
+            new { fullName, email, assignedLocation, password = string.IsNullOrEmpty(password) ? null : password }, ct), ct);
+
+    public Task<ApiResult<bool>> DeleteEmployeeAsync(int id, CancellationToken ct = default) =>
+        SendAsync<bool>(() => Http.DeleteAsync($"api/v1/users/employees/{id}", ct), ct);
 }

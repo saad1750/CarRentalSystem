@@ -83,6 +83,33 @@ namespace CarRental.CarService.Migrations
                     b.ToTable("cars", (string)null);
                 });
 
+            modelBuilder.Entity("CarRental.CarService.Models.CarReservation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CarId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("EndDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("StartDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CarId", "StartDate", "EndDate");
+
+                    b.ToTable("car_reservations", (string)null);
+                });
+
             modelBuilder.Entity("CarRental.CarService.ReadModel.CarListing", b =>
                 {
                     b.Property<int>("CarId")

@@ -28,13 +28,16 @@ public class CarGraphQLClient
     }
 
     // Én side af søgningen (GraphQL carsPage). Kun den viste side hentes fra Car Service.
+    // from/to (UTC): kun biler uden reservation i perioden. sort: "price-asc", "price-desc" eller "seats".
     public async Task<PagedList<CarListingDto>> SearchAsync(string? location, string? type, decimal? maxPrice,
-        int? minPassengers, int page, int pageSize, CancellationToken ct = default)
+        int? minPassengers, int page, int pageSize, DateTime? from = null, DateTime? to = null,
+        string? sort = null, CancellationToken ct = default)
     {
         const string query = $$"""
-            query Cars($location: String, $type: CarType, $maxPrice: Decimal, $minPassengers: Int, $page: Int!, $pageSize: Int!) {
+            query Cars($location: String, $type: CarType, $maxPrice: Decimal, $minPassengers: Int, $page: Int!, $pageSize: Int!,
+                       $from: DateTime, $to: DateTime, $sort: String) {
               carsPage(location: $location, type: $type, maxPricePerDay: $maxPrice, minPassengers: $minPassengers,
-                       page: $page, pageSize: $pageSize) {
+                       page: $page, pageSize: $pageSize, from: $from, to: $to, sort: $sort) {
                 page pageSize totalCount totalPages
                 items { {{CarFields}} }
               }
@@ -48,7 +51,10 @@ public class CarGraphQLClient
             maxPrice,
             minPassengers,
             page,
-            pageSize
+            pageSize,
+            from = from?.ToUniversalTime().ToString("o"),
+            to = to?.ToUniversalTime().ToString("o"),
+            sort = string.IsNullOrWhiteSpace(sort) ? null : sort
         }, ct);
 
         var result = data.GetProperty("carsPage").Deserialize<CarPageDto>(Json);

@@ -14,4 +14,7 @@ public interface IBookingQueries
 
     // Personale: oversigt med filtre og sider.
     Task<PagedResult<BookingView>> SearchAsync(BookingFilter filter);
+
+    // Personale: antal bookinger i hver visning (til fanerne på personalesiden).
+    Task<Dictionary<string, int>> CountByViewAsync(DateTime? day = null);
 }

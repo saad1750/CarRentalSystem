@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using CarRental.Shared.Enums;
 using CarRental.UserService.Models;
 using CarRental.UserService.Services;
@@ -14,6 +15,7 @@ namespace CarRental.UserService.Controllers;
 public class UserController : ControllerBase
 {
     private const string StaffRoles = nameof(UserRole.Admin) + "," + nameof(UserRole.Employee);
+    private const string AdminRole = nameof(UserRole.Admin);
 
     private readonly IUserService _userService;
 
@@ -60,30 +62,66 @@ public class UserController : ControllerBase
         return customer is null ? NotFound() : Ok(CustomerDto.From(customer));
     }
 
-    // Krav: admin ser personalet (admins og medarbejdere).
-    [HttpGet("staff")]
-    [Authorize(Roles = nameof(UserRole.Admin))]
-    public async Task<IActionResult> GetAllStaff()
+
+    // ---------- Medarbejdere (kun admin) ----------
+    // Admin findes fra start (testdata) og kan ikke oprettes via API'et. Admin kan oprette
+    // medarbejdere; rollen sættes her på serveren og kan ikke vælges af klienten.
+
+    public record CreateEmployeeRequest(
+        [Required, StringLength(100)] string FullName,
+        [Required, EmailAddress] string Email,
+        [Required, MinLength(6)] string Password,
+        [StringLength(100)] string? AssignedLocation);
+
+    [HttpGet("employees")]
+    [Authorize(Roles = AdminRole)]
+    public async Task<IActionResult> GetEmployees()
     {
-        var staff = await _userService.GetAllStaffAsync();
-        return Ok(staff.Select(StaffDto.From));
+        var employees = await _userService.GetAllEmployeesAsync();
+        return Ok(employees.Select(EmployeeDto.From));
     }
 
-    // Krav: kun admin kan oprette en ny admin eller medarbejder.
-    // Kunder opretter sig selv via POST /api/v1/auth/register.
-    [HttpPost("staff")]
-    [Authorize(Roles = nameof(UserRole.Admin))]
-    public async Task<IActionResult> CreateStaff(CreateStaffRequest request)
+    [HttpPost("employees")]
+    [Authorize(Roles = AdminRole)]
+    public async Task<IActionResult> CreateEmployee(CreateEmployeeRequest request)
     {
-        var error = UserValidation.ValidateStaff(request);
-        if (error is not null)
-            return BadRequest(error);
+        var employee = await _userService.CreateEmployeeAsync(
+            request.FullName, request.Email, request.Password, request.AssignedLocation ?? "København");
 
-        var staff = await _userService.CreateStaffAsync(request);
-        if (staff is null)
-            return Conflict("Der findes allerede en bruger med denne email.");
+        if (employee is null)
+            return Conflict("A user with this email already exists.");
 
-        return StatusCode(StatusCodes.Status201Created, StaffDto.From(staff));
+        return StatusCode(StatusCodes.Status201Created, EmployeeDto.From(employee));
+    }
+
+    // Password er valgfrit ved rettelse: tomt = behold det nuværende kodeord.
+    public record UpdateEmployeeRequest(
+        [Required, StringLength(100)] string FullName,
+        [Required, EmailAddress] string Email,
+        [StringLength(100)] string? AssignedLocation,
+        [MinLength(6)] string? Password);
+
+    [HttpPut("employees/{employeeId:int}")]
+    [Authorize(Roles = AdminRole)]
+    public async Task<IActionResult> UpdateEmployee(int employeeId, UpdateEmployeeRequest request)
+    {
+        var (result, employee) = await _userService.UpdateEmployeeAsync(employeeId, request.FullName, request.Email,
+            request.AssignedLocation ?? "København", request.Password);
+
+        return result switch
+        {
+            EmployeeChange.NotFound => NotFound("Employee not found."),
+            EmployeeChange.EmailTaken => Conflict("A user with this email already exists."),
+            _ => Ok(EmployeeDto.From(employee!))
+        };
+    }
+
+    // Sletter medarbejderen. Et token, der allerede er udstedt, virker til det udløber (JWT er stateless).
+    [HttpDelete("employees/{employeeId:int}")]
+    [Authorize(Roles = AdminRole)]
+    public async Task<IActionResult> DeleteEmployee(int employeeId)
+    {
+        return await _userService.DeleteEmployeeAsync(employeeId) ? NoContent() : NotFound("Employee not found.");
     }
 
     // Krav: 21+ og gyldigt kørekort — kaldes af Booking Service (service-til-service,

@@ -69,6 +69,14 @@ builder.Services.Configure<RabbitMqOptions>(builder.Configuration.GetSection(Rab
 builder.Services.AddSingleton<RabbitMqPublisher>();
 builder.Services.AddSingleton<IPaymentEventPublisher, RabbitMqPaymentEventPublisher>();
 
+// REST-kald til Booking Service: tjek at bookingen er kundens egen, og at beløbet er
+// bookingens pris, før der trækkes penge (se PaymentController).
+builder.Services.AddHttpClient<IBookingClient, BookingClient>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["Services:Booking"] ?? "http://booking-service:8080/");
+    client.Timeout = TimeSpan.FromSeconds(5);
+});
+
 // Lytter på booking.cancelled og refunderer (saga-kompensation).
 builder.Services.AddHostedService<BookingCancelledConsumer>();
 

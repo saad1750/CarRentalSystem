@@ -34,6 +34,19 @@ public class PaymentServiceTests
     // ---------- Betaling ----------
 
     [Test]
+    public async Task GetLatestByBookingIds_ReturnsOnePaymentPerBooking()
+    {
+        await _sut.ProcessPaymentAsync(bookingId: 1, amount: 500m);
+        await _sut.ProcessPaymentAsync(bookingId: 2, amount: 700m);
+        await _sut.ProcessPaymentAsync(bookingId: 3, amount: 900m);
+
+        var result = await _sut.GetLatestByBookingIdsAsync(new[] { 1, 2, 99 });
+
+        Assert.That(result.Select(p => p.BookingId), Is.EqualTo(new[] { 1, 2 }));
+        Assert.That(result.Select(p => p.Amount), Is.EqualTo(new[] { 500m, 700m }));
+    }
+
+    [Test]
     public async Task ProcessPayment_Succeeds_PublishesPaymentSucceededEvent()
     {
         var payment = await _sut.ProcessPaymentAsync(bookingId: 1, amount: 1197m);

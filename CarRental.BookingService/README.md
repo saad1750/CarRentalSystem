@@ -18,10 +18,11 @@ payment together.
 | Method | Endpoint | Access | Description |
 |---|---|---|---|
 | POST | `/api/v1/bookings` | Logged in | Create a booking. Body: `{ customerId, carId, startDate, endDate }`. Optional header `Idempotency-Key` |
-| POST | `/api/v1/bookings/{bookingId}/cancel` | Logged in | Cancel a booking |
+| POST | `/api/v1/bookings/{bookingId}/cancel` | Logged in | Cancel a booking. A customer may only cancel their own bookings (`403` otherwise); Admin and Employee may cancel all |
 | GET | `/api/v1/bookings/{bookingId}` | Logged in | One booking (own bookings only, staff: all) |
 | GET | `/api/v1/bookings/history/{customerId}?page=&pageSize=` | Logged in | A customer's bookings, newest first, one page at a time (default 20, max 100) |
-| GET | `/api/v1/bookings?status=&customerId=&carId=&from=&to=&page=&pageSize=` | Admin, Employee | Overview with filters and pages (max 100 per page) |
+| GET | `/api/v1/bookings?status=&customerId=&carId=&from=&to=&view=&day=&search=&customerIds=&page=&pageSize=` | Admin, Employee | Overview with filters and pages (max 100 per page). `view` gives the staff page's tabs: `pickups` (on `day`, default today), `returns` (on `day`), `active` (car is out), `overdue`, `all`. `search` matches booking number or car; `customerIds` (repeatable) are customers the frontend found by name |
+| GET | `/api/v1/bookings/summary?day=` | Admin, Employee | Number of bookings in each view (for the tabs on the staff page) |
 | POST | `/api/v1/bookings/{bookingId}/confirm` | Admin, Employee | Confirm manually (normally done by the saga) |
 | POST | `/api/v1/bookings/{bookingId}/pickup` | Admin, Employee | Register pickup |
 | POST | `/api/v1/bookings/{bookingId}/return` | Admin, Employee | Register return |

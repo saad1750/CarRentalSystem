@@ -83,6 +83,11 @@ public class LoginModel : PageModel
         if (!result.User.ProfileComplete)
             return LocalRedirect(AuthApiClient.CompleteProfileUrl);
 
+        // Personale lander på deres arbejdsside; kunder der, hvor de kom fra (eller forsiden).
+        var isStaff = result.User.Role is "Admin" or "Employee";
+        if (isStaff && string.IsNullOrEmpty(ReturnUrl))
+            return RedirectToPage("/Staff/Index");
+
         return LocalRedirect(SafeReturnUrl());
     }
 

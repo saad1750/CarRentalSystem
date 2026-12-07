@@ -26,12 +26,10 @@ public record CustomerDto(
         c.DriversLicenceExpiry, c.Age, c.IsEligibleToRent, c.IsProfileComplete);
 }
 
-// Admin og medarbejdere (GET/POST /api/v1/users/staff).
-public record StaffDto(int Id, string FullName, string Email, string Role, string? AssignedLocation)
+// Medarbejder set udefra (admin-siden). Uden kodeord.
+public record EmployeeDto(int Id, string FullName, string Email, string AssignedLocation, DateTime CreatedAt)
 {
-    public static StaffDto From(User user) => new(
-        user.Id, user.FullName, user.Email, user.Role.ToString(),
-        (user as Employee)?.AssignedLocation);
+    public static EmployeeDto From(Employee e) => new(e.Id, e.FullName, e.Email, e.AssignedLocation, e.CreatedAt);
 }
 
 public record LoginResponse(string Token, DateTime ExpiresAt, UserDto User);
@@ -42,11 +40,3 @@ public record UpdateProfileRequest(
     DateTime DateOfBirth,
     string DriversLicenceNumber,
     DateTime DriversLicenceExpiry);
-
-// POST /api/v1/users/staff – admin opretter en ny admin eller medarbejder.
-public record CreateStaffRequest(
-    string FullName,
-    string Email,
-    string Password,
-    string Role,
-    string? AssignedLocation);

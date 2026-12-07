@@ -119,6 +119,24 @@ public class PaymentService : IPaymentService
         return payment;
     }
 
+    public async Task<List<Payment>> GetLatestByBookingIdsAsync(IReadOnlyCollection<int> bookingIds)
+    {
+        if (bookingIds.Count == 0)
+            return new List<Payment>();
+
+        var ids = bookingIds.Distinct().ToArray();
+        var payments = await _db.Payments.AsNoTracking()
+            .Where(p => ids.Contains(p.BookingId))
+            .ToListAsync();
+
+        // Seneste betaling pr. booking (samme regel som GetByBookingIdAsync).
+        return payments
+            .GroupBy(p => p.BookingId)
+            .Select(g => g.OrderByDescending(p => p.CreatedAt).First())
+            .OrderBy(p => p.BookingId)
+            .ToList();
+    }
+
     public Task<Payment?> GetByBookingIdAsync(int bookingId)
     {
         return _db.Payments.AsNoTracking()
