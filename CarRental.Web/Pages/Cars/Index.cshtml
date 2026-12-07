@@ -105,7 +105,7 @@
 <div class="results-head results-head-bar">
     <div>
         <h2>Ledige biler</h2>
-        <span class="muted">@Model.Cars.Count @(Model.Cars.Count == 1 ? "bil" : "biler")@(Model.HasPeriod ? $" ledige {Model.PeriodLabel}" : "")</span>
+        <span class="muted">@Model.Cars.TotalCount @(Model.Cars.TotalCount == 1 ? "bil" : "biler")@(Model.HasPeriod ? $" ledige {Model.PeriodLabel}" : "")</span>
     </div>
 
     @* Sortering: GET-formular med de nuværende filtre som skjulte felter, sendes når man vælger. *@
@@ -139,7 +139,7 @@
     </div>
 }
 
-@if (Model.Cars.Count == 0 && Model.Error is null)
+@if (Model.Cars.Items.Count == 0 && Model.Error is null)
 {
     <div class="empty-state">
         @Icons.Car
@@ -150,8 +150,10 @@
 }
 
 <div class="car-grid">
-    @foreach (var car in Model.Cars)
+    @foreach (var car in Model.Cars.Items)
     {
         <partial name="_CarCard" model="car" view-data='new ViewDataDictionary(ViewData) { ["CanBook"] = canBook, ["From"] = fromParam, ["To"] = toParam }' />
     }
 </div>
+
+<partial name="_Pager" model='Model.Cars.ToPager("biler")' />

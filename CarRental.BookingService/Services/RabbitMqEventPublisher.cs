@@ -39,9 +39,11 @@ public class RabbitMqEventPublisher : IEventPublisher
         }
         catch (Exception ex)
         {
-            // Annulleringen er allerede gemt og skal ikke rulles tilbage. Fejler afsendelsen,
-            // logges det, så refunderingen kan følges op (se "transactional outbox" i rapporten).
-            _logger.LogError(ex, "Could not publish BookingCancelledEvent for booking {BookingId}", bookingCancelled.BookingId);
+            // Annulleringen er allerede gemt og skal ikke rulles tilbage. Fejlen sendes videre,
+            // så BookingService markerer bookingen (CancellationEventPending), og
+            // BookingSagaWorker sender eventet igen, når RabbitMQ er tilbage.
+            _logger.LogError(ex, "Could not publish BookingCancelledEvent for booking {BookingId}, will retry", bookingCancelled.BookingId);
+            throw;
         }
     }
 }

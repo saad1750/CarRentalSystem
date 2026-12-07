@@ -38,15 +38,30 @@ public class UserController : ControllerBase
     [HttpGet("{customerId:int}")]
     public async Task<IActionResult> GetCustomer(int customerId)
     {
-        var isStaff = User.IsInRole(nameof(UserRole.Admin)) || User.IsInRole(nameof(UserRole.Employee));
-        var isSelf = User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value == customerId.ToString();
-
-        if (!isStaff && !isSelf)
+        if (!IsSelfOrStaff(customerId))
             return Forbid();
 
         var customer = await _userService.GetCustomerByIdAsync(customerId);
         return customer is null ? NotFound() : Ok(CustomerDto.From(customer));
     }
+
+    // Krav: kunden udfylder sin profil (fødselsdato og kørekort). Nødvendigt for Google-kunder,
+    // som oprettes uden – ellers afviser 21+/kørekort-tjekket deres bookinger.
+    // En kunde må kun rette sig selv; Admin/Employee må rette alle kunder.
+    [HttpPut("{customerId:int}/profile")]
+    public async Task<IActionResult> UpdateProfile(int customerId, UpdateProfileRequest request)
+    {
+        if (!IsSelfOrStaff(customerId))
+            return Forbid();
+
+        var error = UserValidation.ValidateProfile(request, DateTime.UtcNow);
+        if (error is not null)
+            return BadRequest(error);
+
+        var customer = await _userService.UpdateCustomerProfileAsync(customerId, request);
+        return customer is null ? NotFound() : Ok(CustomerDto.From(customer));
+    }
+
 
     // ---------- Medarbejdere (kun admin) ----------
     // Admin findes fra start (testdata) og kan ikke oprettes via API'et. Admin kan oprette
@@ -117,5 +132,12 @@ public class UserController : ControllerBase
     {
         var result = await _userService.CheckEligibilityAsync(customerId);
         return Ok(result);
+    }
+
+    private bool IsSelfOrStaff(int customerId)
+    {
+        var isStaff = User.IsInRole(nameof(UserRole.Admin)) || User.IsInRole(nameof(UserRole.Employee));
+        var isSelf = User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value == customerId.ToString();
+        return isStaff || isSelf;
     }
 }

@@ -30,7 +30,8 @@ public class IndexModel : PageModel
         {
             // Én bil pr. model. Biltyperne blandes (economy, SUV, luksus, ...), og biler med
             // eget foto i wwwroot/img/cars/photos vises først inden for hver type.
-            var cars = await _cars.SearchAsync(null, null, null, null, ct: ct);
+            // pageSize 100 er maks. pr. side i Car Service – nok til hele flåden på forsiden.
+            var cars = (await _cars.SearchAsync(null, null, null, null, page: 1, pageSize: 100, ct: ct)).Items;
             var perType = cars
                 .GroupBy(c => c.DisplayName)
                 .Select(g => g.OrderBy(c => c.PricePerDay).First())

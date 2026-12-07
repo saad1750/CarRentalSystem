@@ -10,6 +10,7 @@ public record CarListingDto(int CarId, string DisplayName, string Type, int Pass
     decimal PricePerDay, string Location);
 public record CarRecommendationDto(CarListingDto Car, string Reason);
 public record CarRecommendationResultDto(string Source, List<CarRecommendationDto> Recommendations);
+public record CarPageDto(List<CarListingDto> Items, int Page, int PageSize, int TotalCount, int TotalPages);
 
 // Taler med Car Service via GraphQL. Frontenden vælger selv felterne, så samme
 // endpoint dækker både søgelisten og AI-anbefalingerne (ingen REST-endpoint pr. visning).
@@ -26,14 +27,19 @@ public class CarGraphQLClient
         _http = http;
     }
 
-    // from/to (UTC): kun biler uden reservation i perioden. Uden datoer: alle biler i drift.
-    public async Task<List<CarListingDto>> SearchAsync(string? location, string? type, decimal? maxPrice,
-        int? minPassengers, DateTime? from = null, DateTime? to = null, CancellationToken ct = default)
+    // Én side af søgningen (GraphQL carsPage). Kun den viste side hentes fra Car Service.
+    // from/to (UTC): kun biler uden reservation i perioden. sort: "price-asc", "price-desc" eller "seats".
+    public async Task<PagedList<CarListingDto>> SearchAsync(string? location, string? type, decimal? maxPrice,
+        int? minPassengers, int page, int pageSize, DateTime? from = null, DateTime? to = null,
+        string? sort = null, CancellationToken ct = default)
     {
         const string query = $$"""
-            query Cars($location: String, $type: CarType, $maxPrice: Decimal, $minPassengers: Int, $from: DateTime, $to: DateTime) {
-              cars(location: $location, type: $type, maxPricePerDay: $maxPrice, minPassengers: $minPassengers, from: $from, to: $to) {
-                {{CarFields}}
+            query Cars($location: String, $type: CarType, $maxPrice: Decimal, $minPassengers: Int, $page: Int!, $pageSize: Int!,
+                       $from: DateTime, $to: DateTime, $sort: String) {
+              carsPage(location: $location, type: $type, maxPricePerDay: $maxPrice, minPassengers: $minPassengers,
+                       page: $page, pageSize: $pageSize, from: $from, to: $to, sort: $sort) {
+                page pageSize totalCount totalPages
+                items { {{CarFields}} }
               }
             }
             """;
@@ -44,11 +50,17 @@ public class CarGraphQLClient
             type = string.IsNullOrWhiteSpace(type) ? null : type,
             maxPrice,
             minPassengers,
+            page,
+            pageSize,
             from = from?.ToUniversalTime().ToString("o"),
-            to = to?.ToUniversalTime().ToString("o")
+            to = to?.ToUniversalTime().ToString("o"),
+            sort = string.IsNullOrWhiteSpace(sort) ? null : sort
         }, ct);
 
-        return data.GetProperty("cars").Deserialize<List<CarListingDto>>(Json) ?? new();
+        var result = data.GetProperty("carsPage").Deserialize<CarPageDto>(Json);
+        return result is null
+            ? PagedList<CarListingDto>.Empty(pageSize)
+            : new PagedList<CarListingDto>(result.Items, result.Page, result.PageSize, result.TotalCount, result.TotalPages);
     }
 
     public async Task<CarRecommendationResultDto> RecommendAsync(int passengers, decimal maxPrice, string? wishes,

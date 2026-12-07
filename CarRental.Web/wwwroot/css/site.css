@@ -238,7 +238,7 @@ strong, b, th, label, .btn { font-weight: 600; }
 .danger { color: var(--danger); }
 .alert-info { background: var(--info-bg); color: var(--soft); border-color: var(--border); }
 
-/* =====================================================================
+/* ==============================================================
    Header, menu, forside og footer i samme stil som mujii.dk
    ===================================================================== */
 
@@ -665,3 +665,15 @@ a:focus-visible, button:focus-visible, select:focus-visible, summary:focus-visib
 .search-bar-6 input[type="date"] { color-scheme: dark; }
 @media (max-width: 1100px) { .search-bar-6 { grid-template-columns: 1fr 1fr 1fr; } .search-bar-6 .btn-search { padding: 16px; } }
 @media (max-width: 760px) { .search-bar-6 { grid-template-columns: 1fr; } }
+=======
+/* ---------- Side-navigation (Pages/Shared/_Pager.cshtml) – mørkt tema, guld som aktiv side ---------- */
+.pager { flex-wrap: wrap; gap: 6px; }
+.btn-pager { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+.btn-pager:hover { border-color: var(--primary); text-decoration: none; }
+.btn-pager.disabled { color: var(--muted); cursor: default; pointer-events: none; opacity: .6; }
+.pager-number { min-width: 34px; padding: 5px 8px; text-align: center; border: 1px solid var(--border);
+    border-radius: var(--radius); background: var(--surface); color: var(--text); font-size: .9rem; }
+.pager-number:hover { border-color: var(--primary); text-decoration: none; }
+.pager-number.current { background: var(--primary); border-color: var(--primary); color: var(--on-primary); font-weight: 700; }
+.pager-gap { color: var(--muted); padding: 0 2px; }
+.pager-info { margin-left: auto; font-size: .9rem; }

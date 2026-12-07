@@ -91,6 +91,10 @@ if (!string.IsNullOrWhiteSpace(googleClientId))
 
                 context.Principal = AuthApiClient.CreatePrincipal(result);
                 context.Properties!.ExpiresUtc = result.ExpiresAt;
+
+                // Nye Google-kunder mangler fødselsdato og kørekort – send dem til "Udfyld profil".
+                if (!result.User.ProfileComplete)
+                    context.Properties.RedirectUri = AuthApiClient.CompleteProfileUrl;
             },
 
             // Bruger trykkede "annuller" hos Google, eller User Service afviste.

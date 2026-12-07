@@ -1,14 +1,14 @@
 using CarRental.BookingService.Data;
 using CarRental.BookingService.Models;
-using CarRental.BookingService.Services;
+using CarRental.BookingService.Queries;
+using CarRental.Shared.DTOs;
 using CarRental.Shared.Enums;
 using Microsoft.EntityFrameworkCore;
-using BookingSvc = CarRental.BookingService.Services.BookingService;
 
 namespace CarRental.BookingService.Tests;
 
-// Personalets overblik: visninger (dagens afhentninger/afleveringer, ude nu, forsinkede),
-// søgning og paginering.
+// Personalets overblik (CQRS-læsesiden, BookingQueries): visninger (dagens afhentninger/
+// afleveringer, ude nu, forsinkede), søgning og paginering. "Nu" er sat fast med en TimeProvider.
 [TestFixture]
 public class BookingOverviewTests
 {
@@ -16,7 +16,7 @@ public class BookingOverviewTests
     private static readonly DateTime Today = Now.Date;
     private static int _dbCounter;
 
-    private BookingSvc _sut = null!;
+    private BookingQueries _sut = null!;
     private BookingDbContext _db = null!;
 
     [SetUp]
@@ -26,7 +26,7 @@ public class BookingOverviewTests
             .UseInMemoryDatabase($"overview-test-{Interlocked.Increment(ref _dbCounter)}")
             .Options;
         _db = new BookingDbContext(options);
-        _sut = new BookingSvc(_db, new FakeCarServiceClient(), new FakeUserServiceClient(), new FakeEventPublisher());
+        _sut = new BookingQueries(_db, new FixedTime(Now));
 
         _db.Bookings.AddRange(
             Booking(1, customer: 1, "Peugeot", "208", Today.AddHours(9), Today.AddDays(3), BookingStatus.Confirmed),   // hentes i dag
@@ -47,8 +47,13 @@ public class BookingOverviewTests
         Status = status, PricePerDay = 500m, TotalPrice = 1500m, PickupLocation = "København"
     };
 
-    private Task<PagedResult<Booking>> Search(string view, string? search = null, int[]? customers = null, int page = 1, int pageSize = 20) =>
-        _sut.SearchBookingsAsync(new BookingQuery(view, Today, Now, search, customers, page, pageSize));
+    private Task<PagedResult<BookingView>> Search(string view, string? search = null, int[]? customers = null, int page = 1, int pageSize = 20) =>
+        _sut.SearchAsync(new BookingFilter(View: view, Search: search, CustomerIds: customers, Page: page, PageSize: pageSize));
+
+    private sealed class FixedTime(DateTime utcNow) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(utcNow, TimeSpan.Zero);
+    }
 
     [Test]
     public async Task Pickups_AreTodaysPendingAndConfirmedBookings()
@@ -99,7 +104,7 @@ public class BookingOverviewTests
     [Test]
     public async Task Counts_MatchEachView()
     {
-        var counts = await _sut.CountBookingsByViewAsync(Today, Now);
+        var counts = await _sut.CountByViewAsync();
 
         Assert.That(counts[BookingViews.Pickups], Is.EqualTo(2));
         Assert.That(counts[BookingViews.Returns], Is.EqualTo(1));

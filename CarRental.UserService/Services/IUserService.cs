@@ -18,6 +18,10 @@ public interface IUserService
     Task<Customer?> GetCustomerByIdAsync(int customerId);
     Task<List<Customer>> GetAllCustomersAsync();
 
+    // Krav: kunden kan udfylde/rette sin profil (fødselsdato og kørekort).
+    // null = kunden findes ikke. Valider først med UserValidation.ValidateProfile.
+    Task<Customer?> UpdateCustomerProfileAsync(int customerId, UpdateProfileRequest request);
+
     // Krav: admin opretter medarbejdere. Rollen er altid Employee – en admin kan ikke oprettes her.
     // Returnerer null, hvis emailen allerede er i brug.
     Task<Employee?> CreateEmployeeAsync(string fullName, string email, string plainTextPassword, string assignedLocation);

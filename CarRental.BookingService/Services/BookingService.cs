@@ -178,74 +178,6 @@ public class BookingService : IBookingService
             startDate < b.EndDate && endDate > b.StartDate);
     }
 
-    // Krav: booking-historik.
-    public Task<List<Booking>> GetBookingHistoryAsync(int customerId)
-    {
-        return _db.Bookings.AsNoTracking()
-            .Where(b => b.CustomerId == customerId)
-            .OrderByDescending(b => b.CreatedAt)
-            .ToListAsync();
-    }
-
-    // ---------- Personalets overblik ----------
-
-    public async Task<PagedResult<Booking>> SearchBookingsAsync(BookingQuery query)
-    {
-        var page = Math.Max(1, query.Page);
-        var pageSize = Math.Clamp(query.PageSize, 1, 100);
-
-        var bookings = ApplyView(_db.Bookings.AsNoTracking(), query.View, query.DayUtc, query.NowUtc);
-
-        if (!string.IsNullOrWhiteSpace(query.Search) || query.CustomerIds is { Count: > 0 })
-        {
-            var text = (query.Search ?? string.Empty).Trim().ToLower();
-            var id = int.TryParse(text.TrimStart('#'), out var n) ? n : -1;
-            var customerIds = (query.CustomerIds ?? Array.Empty<int>()).ToArray();
-
-            bookings = bookings.Where(b =>
-                (text != "" && (b.Id == id || b.CarMake.ToLower().Contains(text) || b.CarModel.ToLower().Contains(text)))
-                || customerIds.Contains(b.CustomerId));
-        }
-
-        // Dagens lister i den rækkefølge, kunderne kommer; resten nyeste først.
-        bookings = query.View switch
-        {
-            BookingViews.Pickups => bookings.OrderBy(b => b.StartDate).ThenBy(b => b.Id),
-            BookingViews.Returns or BookingViews.Active or BookingViews.Overdue => bookings.OrderBy(b => b.EndDate).ThenBy(b => b.Id),
-            _ => bookings.OrderByDescending(b => b.Id)
-        };
-
-        var total = await bookings.CountAsync();
-        var items = await bookings.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
-        return new PagedResult<Booking>(items, page, pageSize, total);
-    }
-
-    public async Task<Dictionary<string, int>> CountBookingsByViewAsync(DateTime dayUtc, DateTime nowUtc)
-    {
-        var counts = new Dictionary<string, int>();
-        foreach (var view in BookingViews.Names)
-            counts[view] = await ApplyView(_db.Bookings.AsNoTracking(), view, dayUtc, nowUtc).CountAsync();
-        return counts;
-    }
-
-    private static IQueryable<Booking> ApplyView(IQueryable<Booking> bookings, string? view, DateTime dayUtc, DateTime nowUtc)
-    {
-        var dayStart = dayUtc.Date;
-        var dayEnd = dayStart.AddDays(1);
-
-        return view switch
-        {
-            BookingViews.Pickups => bookings.Where(b =>
-                (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Confirmed)
-                && b.StartDate >= dayStart && b.StartDate < dayEnd),
-            BookingViews.Returns => bookings.Where(b =>
-                b.Status == BookingStatus.PickedUp && b.EndDate >= dayStart && b.EndDate < dayEnd),
-            BookingViews.Active => bookings.Where(b => b.Status == BookingStatus.PickedUp),
-            BookingViews.Overdue => bookings.Where(b => b.Status == BookingStatus.PickedUp && b.EndDate < nowUtc),
-            _ => bookings
-        };
-    }
-
     // ---------- Commutative handlers for betalings-events ----------
     // RabbitMQ kan levere events to gange og i forkert rækkefølge, fx payment.failed
     // fra et første betalingsforsøg efter payment.succeeded fra et andet, eller en
@@ -300,7 +232,9 @@ public class BookingService : IBookingService
                 else
                 {
                     // Bilen er booket af en anden i mellemtiden. Kunden skal have pengene tilbage.
+                    // booking.cancelled sendes, så Payment Service refunderer (se nedenfor).
                     booking.RefundRequired = true;
+                    booking.CancellationEventPending = true;
                 }
 
                 if (confirmedNow)
@@ -314,13 +248,18 @@ public class BookingService : IBookingService
             case BookingStatus.CancelledFree:
             case BookingStatus.CancelledWithFee:
                 // Kunden annullerede, mens betalingen var på vej.
+                // booking.cancelled sendes igen, så Payment Service refunderer (se nedenfor).
                 booking.RefundRequired = true;
+                booking.CancellationEventPending = true;
                 break;
 
             // Confirmed, PickedUp, Completed: betalingen er allerede registreret. Intet at gøre.
         }
 
         await _db.SaveChangesAsync();
+
+        if (booking.CancellationEventPending)
+            await TryPublishCancellationAsync(booking);
 
         // Krav: bekræftelse sendes asynkront, Notification Service-fejl må ikke ramme bookingen.
         // Sendes kun første gang bookingen bliver bekræftet, så kunden kun får én mail.
@@ -472,6 +411,10 @@ public class BookingService : IBookingService
         }
 
         booking.CancelledAt = now;
+
+        // Markeres i samme SaveChanges som annulleringen, så eventet aldrig glemmes,
+        // heller ikke hvis servicen går ned lige efter.
+        booking.CancellationEventPending = true;
         await _db.SaveChangesAsync();
 
         await TryReleaseCarAsync(booking);
@@ -479,13 +422,46 @@ public class BookingService : IBookingService
         // Saga-kompensation: Payment Service refunderer det, kunden har betalt, minus gebyret.
         // Sendes altid: Payment Service håndterer også, at annulleringen kommer før betalingen
         // (commutative), og at samme event modtages to gange (idempotent).
-        await _eventPublisher.PublishBookingCancelledAsync(new BookingCancelledEvent
-        {
-            BookingId = booking.Id,
-            RefundAmount = booking.TotalPrice - (booking.CancellationFee ?? 0m)
-        });
+        await TryPublishCancellationAsync(booking);
 
         return new BookingResult(true, null, booking);
+    }
+
+    // Sender booking.cancelled. Lykkes det ikke (fx RabbitMQ er nede), bliver
+    // CancellationEventPending stående, og BookingSagaWorker prøver igen.
+    private async Task<bool> TryPublishCancellationAsync(Booking booking)
+    {
+        try
+        {
+            await _eventPublisher.PublishBookingCancelledAsync(new BookingCancelledEvent
+            {
+                BookingId = booking.Id,
+                RefundAmount = booking.RefundAmount
+            });
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+
+        booking.CancellationEventPending = false;
+        await _db.SaveChangesAsync();
+        return true;
+    }
+
+    // Saga: sender booking.cancelled igen for bookinger, hvor RabbitMQ ikke kunne nås.
+    public async Task<int> RetryCancellationEventsAsync()
+    {
+        var pending = await _db.Bookings.Where(b => b.CancellationEventPending).ToListAsync();
+
+        var sent = 0;
+        foreach (var booking in pending)
+        {
+            if (await TryPublishCancellationAsync(booking))
+                sent++;
+        }
+
+        return sent;
     }
 
     // Personale: bekræft afhentning.

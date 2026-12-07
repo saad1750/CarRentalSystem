@@ -65,9 +65,10 @@
                             @* Personalets menu: arbejdsopgaver først, ingen kunde-sider som "Book bil" og "Betaling". *@
                             <span class="menu-heading">Arbejde</span>
                             <a asp-page="/Staff/Index">Udlevering og aflevering</a>
+                            @* Medarbejdere kan se flåden; kun admin kan ændre biler og priser. *@
+                            <a asp-page="/Admin/Cars/Index">@(isAdmin ? "Flåde og priser" : "Flåde")</a>
                             @if (isAdmin)
                             {
-                                <a asp-page="/Admin/Cars/Index">Flåde og priser</a>
                                 <a asp-page="/Admin/Employees/Index">Medarbejdere</a>
                             }
                             <a asp-page="/Cars/Index">Biloversigt</a>
@@ -108,6 +109,17 @@
     </header>
 
     <main class="@(fullWidth ? "main-full" : "container main")">
+        @* Google-kunder mangler fødselsdato og kørekort, indtil de har udfyldt profilen. *@
+        @if (CarRental.Web.Services.AuthApiClient.NeedsProfile(User)
+             && Context.Request.Path != "/Account/Profile")
+        {
+            <div class="container profile-banner">
+                <div class="alert alert-info">
+                    Udfyld din fødselsdato og dit kørekort, før du kan booke.
+                    <a asp-page="/Account/Profile" asp-route-complete="true">Udfyld profil</a>
+                </div>
+            </div>
+        }
         @RenderBody()
     </main>
 

@@ -6,6 +6,7 @@ namespace CarRental.BookingService.Services;
 //   1. opgiver bookinger, der ikke er betalt inden for PaymentTimeoutMinutes
 //      (kompensation: status Failed og bilen frigives), og
 //   2. prøver igen at frigive biler, hvor et tidligere kald til Car Service fejlede.
+//   3. sender booking.cancelled igen, hvor RabbitMQ var nede (så en refundering aldrig går tabt).
 // Så ender en booking aldrig med at holde en bil fast, selv hvis Payment Service
 // aldrig svarer eller Car Service var nede under kompensationen.
 public class BookingSagaWorker : BackgroundService
@@ -35,9 +36,12 @@ public class BookingSagaWorker : BackgroundService
 
                 var expired = await bookings.ExpireOverdueBookingsAsync(DateTime.UtcNow);
                 var released = await bookings.RetryCarReleasesAsync();
+                var cancellations = await bookings.RetryCancellationEventsAsync();
 
-                if (expired > 0 || released > 0)
-                    _logger.LogInformation("Saga: {Expired} unpaid booking(s) expired, {Released} car release(s) retried", expired, released);
+                if (expired > 0 || released > 0 || cancellations > 0)
+                    _logger.LogInformation(
+                        "Saga: {Expired} unpaid booking(s) expired, {Released} car release(s) retried, {Cancellations} booking.cancelled event(s) sent",
+                        expired, released, cancellations);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

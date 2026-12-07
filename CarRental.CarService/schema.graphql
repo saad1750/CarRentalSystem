@@ -16,8 +16,19 @@ type CarListing {
   projectedAt: DateTime!
 }
 
+type CarPage {
+  items: [CarListing!]!
+  page: Int!
+  pageSize: Int!
+  totalCount: Int!
+  totalPages: Int!
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+}
+
 type CarQueries {
-  cars(location: String type: CarType maxPricePerDay: Decimal minPassengers: Int onlyAvailable: Boolean! = true from: DateTime to: DateTime): [CarListing!]!
+  carsPage(location: String type: CarType maxPricePerDay: Decimal minPassengers: Int onlyAvailable: Boolean! = true page: Int! = 1 pageSize: Int! = 12 from: DateTime to: DateTime sort: String): CarPage!
+  cars(location: String type: CarType maxPricePerDay: Decimal minPassengers: Int onlyAvailable: Boolean! = true from: DateTime to: DateTime): [CarListing!]! @deprecated(reason: "Returns every matching car at once. Use carsPage, which is paginated.")
   carById(carId: Int!): CarListing
   recommendCars(passengers: Int! maxPricePerDay: Decimal! wishes: String): CarRecommendationResult!
 }

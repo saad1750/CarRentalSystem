@@ -33,7 +33,7 @@ public class IndexModel : PageModel
     public bool HasPeriod => From is not null && To is not null && To > From;
     public string? DateError { get; private set; }
 
-    // Sortering af resultaterne: "price-asc", "price-desc" eller "seats". Tom = Car Service' rækkefølge.
+    // Sortering af resultaterne: "price-asc", "price-desc" eller "seats". Tom = billigste først.
     [BindProperty(SupportsGet = true)] public string? Sort { get; set; }
 
     public static readonly (string Value, string Label)[] SortOptions =
@@ -44,12 +44,16 @@ public class IndexModel : PageModel
         ("seats", "Flest pladser")
     };
 
+    // Side i søgeresultatet (?p=2). Car Service sender kun den viste side.
+    [BindProperty(SupportsGet = true, Name = "p")] public int PageNumber { get; set; } = 1;
+    public const int PageSize = 12;
+
     // AI-anbefaling (POST).
     [BindProperty] public int Passengers { get; set; } = 4;
     [BindProperty] public decimal RecommendMaxPrice { get; set; } = 800;
     [BindProperty] public string? Wishes { get; set; }
 
-    public List<CarListingDto> Cars { get; private set; } = new();
+    public PagedList<CarListingDto> Cars { get; private set; } = PagedList<CarListingDto>.Empty(PageSize);
     public CarRecommendationResultDto? Recommendation { get; private set; }
     public string? Error { get; private set; }
 
@@ -83,15 +87,9 @@ public class IndexModel : PageModel
         try
         {
             CheckDates();
-            var cars = await _cars.SearchAsync(Location, Type, MaxPrice, MinPassengers,
-                HasPeriod ? AtTen(From!.Value) : null, HasPeriod ? AtTen(To!.Value) : null, ct);
-            Cars = Sort switch
-            {
-                "price-asc" => cars.OrderBy(c => c.PricePerDay).ToList(),
-                "price-desc" => cars.OrderByDescending(c => c.PricePerDay).ToList(),
-                "seats" => cars.OrderByDescending(c => c.PassengerCapacity).ThenBy(c => c.PricePerDay).ToList(),
-                _ => cars
-            };
+            // Sorteringen sker i Car Service før sidevisningen, så den gælder hele resultatet.
+            Cars = await _cars.SearchAsync(Location, Type, MaxPrice, MinPassengers, Math.Max(PageNumber, 1), PageSize,
+                HasPeriod ? AtTen(From!.Value) : null, HasPeriod ? AtTen(To!.Value) : null, Sort, ct);
         }
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException)
         {

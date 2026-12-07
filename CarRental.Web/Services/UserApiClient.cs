@@ -17,6 +17,10 @@ public class UserApiClient : ApiClientBase
     public Task<ApiResult<List<CustomerInfo>>> GetAllCustomersAsync(CancellationToken ct = default) =>
         SendAsync<List<CustomerInfo>>(() => Http.GetAsync("api/v1/users", ct), ct);
 
+    // Udfyld/ret profil. Kunden selv, eller personale.
+    public Task<ApiResult<CustomerInfo>> UpdateProfileAsync(int customerId, object request, CancellationToken ct = default) =>
+        SendAsync<CustomerInfo>(() => Http.PutAsJsonAsync($"api/v1/users/{customerId}/profile", request, ct), ct);
+
     // Kun admin: medarbejdere (User Service sætter selv rollen til Employee).
     public Task<ApiResult<List<EmployeeInfo>>> GetEmployeesAsync(CancellationToken ct = default) =>
         SendAsync<List<EmployeeInfo>>(() => Http.GetAsync("api/v1/users/employees", ct), ct);

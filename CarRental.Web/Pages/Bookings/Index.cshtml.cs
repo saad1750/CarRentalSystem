@@ -18,7 +18,11 @@ public class IndexModel : PageModel
         _bookings = bookings;
     }
 
-    public List<BookingInfo> Bookings { get; private set; } = new();
+    // Side i historikken (?p=2). Booking Service sender kun den viste side, nyeste først.
+    [BindProperty(SupportsGet = true, Name = "p")] public int PageNumber { get; set; } = 1;
+    public const int PageSize = 10;
+
+    public PagedList<BookingInfo> Bookings { get; private set; } = PagedList<BookingInfo>.Empty(PageSize);
     public string? Message { get; private set; }
     public string? Error { get; private set; }
 
@@ -41,7 +45,7 @@ public class IndexModel : PageModel
         TempData["Toast"] = result.Booking.CancellationFee is > 0
             ? $"Booking {bookingId} er annulleret med et gebyr på {Labels.Kr2(result.Booking.CancellationFee.Value)}. Resten refunderes."
             : $"Booking {bookingId} er annulleret. Er den betalt, refunderes beløbet automatisk.";
-        return RedirectToPage();
+        return RedirectToPage(new { p = PageNumber });
     }
 
     private async Task LoadAsync(CancellationToken ct)
@@ -51,8 +55,7 @@ public class IndexModel : PageModel
 
         try
         {
-            Bookings = (await _bookings.GetHistoryAsync(customerId, ct))
-                .OrderByDescending(b => b.Id).ToList();
+            Bookings = await _bookings.GetHistoryAsync(customerId, Math.Max(PageNumber, 1), PageSize, ct);
         }
         catch (HttpRequestException)
         {

@@ -32,15 +32,14 @@ public class BookingClient : IBookingClient
     }
 
     // Kun de felter, vi har brug for, fra Booking Service' svar.
-    private sealed record BookingDto(int Id, decimal TotalPrice);
+    private sealed record BookingDto(int Id, int CustomerId, decimal TotalPrice);
 
     public async Task<BookingCheck> CheckAsync(int bookingId, decimal amount, string customerId,
         string? authorization, CancellationToken ct = default)
     {
-        // Kundens egen historik. Kundens token sendes med, så Booking Service selv
+        // Selve bookingen. Kundens token sendes med, så Booking Service selv
         // tjekker, at man kun kan se sine egne bookinger (403 ellers).
-        using var request = new HttpRequestMessage(HttpMethod.Get,
-            $"api/v1/bookings/history/{Uri.EscapeDataString(customerId)}");
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"api/v1/bookings/{bookingId}");
         if (!string.IsNullOrEmpty(authorization))
             request.Headers.TryAddWithoutValidation("Authorization", authorization);
 
@@ -56,9 +55,8 @@ public class BookingClient : IBookingClient
                 return BookingCheck.Unavailable;
             }
 
-            var bookings = await response.Content.ReadFromJsonAsync<List<BookingDto>>(cancellationToken: ct) ?? new();
-            var booking = bookings.FirstOrDefault(b => b.Id == bookingId);
-            if (booking is null)
+            var booking = await response.Content.ReadFromJsonAsync<BookingDto>(cancellationToken: ct);
+            if (booking is null || booking.CustomerId.ToString() != customerId)
                 return BookingCheck.NotFound;
 
             return booking.TotalPrice == amount ? BookingCheck.Ok : BookingCheck.WrongAmount;

@@ -2,6 +2,8 @@ using CarRental.BookingService.Models;
 
 namespace CarRental.BookingService.Services;
 
+// CQRS: kommandosiden af Booking Service. Alt der ændrer bookinger, inkl. sagaen
+// og håndtering af betalings-events. Forespørgsler ligger i Queries/IBookingQueries.
 public interface IBookingService
 {
     // Krav: booking af bil for en valgt periode.
@@ -17,15 +19,6 @@ public interface IBookingService
     // Krav: tjek om booking allerede findes.
     Task<bool> HasOverlappingBookingAsync(int customerId, int carId, DateTime startDate, DateTime endDate);
 
-    // Krav: se booking-historik.
-    Task<List<Booking>> GetBookingHistoryAsync(int customerId);
-
-    // Personalets overblik: alle bookinger filtreret på visning, søgning og dato – side for side (paginering).
-    Task<PagedResult<Booking>> SearchBookingsAsync(BookingQuery query);
-
-    // Antal bookinger i hver visning (til fanerne på personalesiden).
-    Task<Dictionary<string, int>> CountBookingsByViewAsync(DateTime dayUtc, DateTime nowUtc);
-
     // Kaldes når Payment Service melder gennemført betaling (payment.succeeded).
     // Commutative: giver samme slutresultat uanset rækkefølgen af betalings-events.
     Task<BookingResult> ConfirmBookingAsync(int bookingId, int? paymentId = null);
@@ -40,42 +33,12 @@ public interface IBookingService
     // Saga: prøver igen at frigive biler, hvor Car Service ikke svarede. Returnerer antal frigivet.
     Task<int> RetryCarReleasesAsync();
 
+    // Saga: sender booking.cancelled igen, hvor RabbitMQ ikke kunne nås. Returnerer antal sendt.
+    Task<int> RetryCancellationEventsAsync();
+
     // Personale-funktioner.
     Task<BookingResult> ConfirmPickupAsync(int bookingId);
     Task<BookingResult> RegisterReturnAsync(int bookingId);
-}
-
-// Visninger på personalesiden:
-//   pickups  = skal hentes på dagen (Pending/Confirmed med start den dag)
-//   returns  = skal afleveres på dagen (PickedUp med slut den dag)
-//   active   = bilen er ude hos kunden nu (PickedUp)
-//   overdue  = skulle være afleveret, men er ikke (PickedUp med slut før nu)
-//   all      = alle bookinger, nyeste først
-public static class BookingViews
-{
-    public const string Pickups = "pickups";
-    public const string Returns = "returns";
-    public const string Active = "active";
-    public const string Overdue = "overdue";
-    public const string All = "all";
-
-    public static readonly string[] Names = { Pickups, Returns, Active, Overdue, All };
-}
-
-// Search matcher bookingnummer eller bil (mærke/model). CustomerIds tilføjer kunder, som
-// frontenden har fundet på navn/email (navne ligger i User Service, ikke her).
-public record BookingQuery(
-    string View,
-    DateTime DayUtc,
-    DateTime NowUtc,
-    string? Search = null,
-    IReadOnlyCollection<int>? CustomerIds = null,
-    int Page = 1,
-    int PageSize = 20);
-
-public record PagedResult<T>(List<T> Items, int Page, int PageSize, int TotalCount)
-{
-    public int TotalPages => PageSize <= 0 ? 0 : (int)Math.Ceiling(TotalCount / (double)PageSize);
 }
 
 // Generisk resultat fra alle BookingService-metoder.

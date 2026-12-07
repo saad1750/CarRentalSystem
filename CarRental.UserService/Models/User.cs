@@ -50,6 +50,12 @@ public class Customer : User
 
     // Krav: 21+ OG gyldigt kørekort.
     public bool IsEligibleToRent => Age >= 21 && HasValidLicence;
+
+    // Google-kunder oprettes uden fødselsdato og kørekort. Profilen er først udfyldt,
+    // når begge dele er sat (bruges af frontend til "Udfyld profil").
+    public bool IsProfileComplete => DateOfBirth.Year >= 1900
+                                     && !string.IsNullOrWhiteSpace(DriversLicenceNumber)
+                                     && DriversLicenceExpiry != default;
 }
 
 // Krav: admin administrerer flåde og alle bookinger.

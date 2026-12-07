@@ -127,7 +127,8 @@ public class IndexModel : PageModel
 
         try
         {
-            return await _bookings.GetHistoryAsync(customerId, ct);
+            // Historikken er paginéret; 100 er maks. pr. side og rigeligt til kundens egne bookinger.
+            return (await _bookings.GetHistoryAsync(customerId, 1, 100, ct)).Items;
         }
         catch (HttpRequestException)
         {

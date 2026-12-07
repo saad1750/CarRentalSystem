@@ -80,6 +80,9 @@ public class LoginModel : PageModel
             AuthApiClient.CreatePrincipal(result),
             new AuthenticationProperties { ExpiresUtc = result.ExpiresAt });
 
+        if (!result.User.ProfileComplete)
+            return LocalRedirect(AuthApiClient.CompleteProfileUrl);
+
         // Personale lander på deres arbejdsside; kunder der, hvor de kom fra (eller forsiden).
         var isStaff = result.User.Role is "Admin" or "Employee";
         if (isStaff && string.IsNullOrEmpty(ReturnUrl))

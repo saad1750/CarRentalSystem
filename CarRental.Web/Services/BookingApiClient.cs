@@ -92,7 +92,7 @@ public class BookingApiClient
         var query = new List<string> { $"view={Uri.EscapeDataString(view)}", $"page={page}", $"pageSize={pageSize}" };
         if (!string.IsNullOrWhiteSpace(search))
             query.Add($"search={Uri.EscapeDataString(search.Trim())}");
-        query.AddRange(customerIds.Select(id => $"customerId={id}"));
+        query.AddRange(customerIds.Select(id => $"customerIds={id}"));
 
         using var response = await _http.GetAsync($"api/v1/bookings?{string.Join('&', query)}", ct);
         response.EnsureSuccessStatusCode();
@@ -107,10 +107,27 @@ public class BookingApiClient
     public async Task<Dictionary<string, int>> GetSummaryAsync(CancellationToken ct = default) =>
         await _http.GetFromJsonAsync<Dictionary<string, int>>("api/v1/bookings/summary", ct) ?? new();
 
-    public async Task<List<BookingInfo>> GetHistoryAsync(int customerId, CancellationToken ct = default)
+    // Én side af historikken, nyeste først. Antal og sider kommer som headers fra Booking Service.
+    public async Task<PagedList<BookingInfo>> GetHistoryAsync(int customerId, int page, int pageSize,
+        CancellationToken ct = default)
     {
-        return await _http.GetFromJsonAsync<List<BookingInfo>>($"api/v1/bookings/history/{customerId}", ct) ?? new();
+        using var response = await _http.GetAsync(
+            $"api/v1/bookings/history/{customerId}?page={page}&pageSize={pageSize}", ct);
+        response.EnsureSuccessStatusCode();
+
+        var items = await response.Content.ReadFromJsonAsync<List<BookingInfo>>(cancellationToken: ct) ?? new();
+        return new PagedList<BookingInfo>(
+            items,
+            Header(response, "X-Page") ?? page,
+            Header(response, "X-Page-Size") ?? pageSize,
+            Header(response, "X-Total-Count") ?? items.Count,
+            Header(response, "X-Total-Pages") ?? (items.Count > 0 ? 1 : 0));
     }
+
+    private static int? Header(HttpResponseMessage response, string name) =>
+        response.Headers.TryGetValues(name, out var values) && int.TryParse(values.FirstOrDefault(), out var value)
+            ? value
+            : null;
 
     private async Task<BookingCallResult> PostActionAsync(int bookingId, string action, CancellationToken ct)
     {

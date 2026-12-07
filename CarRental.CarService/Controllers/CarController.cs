@@ -36,8 +36,11 @@ public class CarController : ControllerBase
         _recommendations = recommendations;
     }
 
-    // Krav: søgning/filtrering. Læser read-modellen (samme data som GraphQL "cars").
-    // startDate/endDate tages imod for bagudkompatibilitet; ledighed i perioden afgøres af Booking Service.
+    // Krav: søgning/filtrering. Læser read-modellen (samme data som GraphQL "carsPage").
+    // startDate/endDate: kun biler uden reservation i perioden (krav: søg på dato).
+    //
+    // Sidevisning: ?page=1&pageSize=20 (standard 20, maks. 100). Body er stadig et JSON-array
+    // (v1-kontrakten), og antal/sider sendes som headers: X-Total-Count, X-Page, X-Page-Size, X-Total-Pages.
     [HttpGet("search")]
     [AllowAnonymous]
     public async Task<IActionResult> Search(
@@ -47,11 +50,24 @@ public class CarController : ControllerBase
         [FromQuery] DateTime? endDate,
         [FromQuery] decimal? maxPricePerDay,
         [FromQuery] int? minPassengers,
+        [FromQuery] int? page,
+        [FromQuery] int? pageSize,
         CancellationToken ct)
     {
-        var cars = await _queries.SearchAsync(
-            new CarSearchCriteria(location, type, maxPricePerDay, minPassengers, From: startDate, To: endDate), ct);
-        return Ok(cars.Select(CarSummaryDto.From));
+        var (p, size) = PagedResult<CarListing>.Normalize(page, pageSize);
+        var result = await _queries.SearchPageAsync(
+            new CarSearchCriteria(location, type, maxPricePerDay, minPassengers, From: startDate, To: endDate), p, size, ct);
+
+        AddPaginationHeaders(result);
+        return Ok(result.Items.Select(CarSummaryDto.From));
+    }
+
+    private void AddPaginationHeaders<T>(PagedResult<T> result)
+    {
+        Response.Headers["X-Total-Count"] = result.TotalCount.ToString();
+        Response.Headers["X-Page"] = result.Page.ToString();
+        Response.Headers["X-Page-Size"] = result.PageSize.ToString();
+        Response.Headers["X-Total-Pages"] = result.TotalPages.ToString();
     }
 
     [HttpGet("{carId:int}")]

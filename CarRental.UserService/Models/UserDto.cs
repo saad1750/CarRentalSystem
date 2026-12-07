@@ -2,9 +2,12 @@ namespace CarRental.UserService.Models;
 
 // Det API'et sender ud om en bruger. Entiteterne returneres aldrig direkte,
 // så PasswordHash aldrig ender i et HTTP-svar.
-public record UserDto(int Id, string FullName, string Email, string Role)
+// ProfileComplete er false for kunder, der mangler fødselsdato/kørekort (fx nye Google-kunder).
+public record UserDto(int Id, string FullName, string Email, string Role, bool ProfileComplete)
 {
-    public static UserDto From(User user) => new(user.Id, user.FullName, user.Email, user.Role.ToString());
+    public static UserDto From(User user) => new(
+        user.Id, user.FullName, user.Email, user.Role.ToString(),
+        user is not Customer c || c.IsProfileComplete);
 }
 
 public record CustomerDto(
@@ -15,11 +18,12 @@ public record CustomerDto(
     string DriversLicenceNumber,
     DateTime DriversLicenceExpiry,
     int Age,
-    bool IsEligibleToRent)
+    bool IsEligibleToRent,
+    bool ProfileComplete)
 {
     public static CustomerDto From(Customer c) => new(
         c.Id, c.FullName, c.Email, c.DateOfBirth, c.DriversLicenceNumber,
-        c.DriversLicenceExpiry, c.Age, c.IsEligibleToRent);
+        c.DriversLicenceExpiry, c.Age, c.IsEligibleToRent, c.IsProfileComplete);
 }
 
 // Medarbejder set udefra (admin-siden). Uden kodeord.
@@ -29,3 +33,10 @@ public record EmployeeDto(int Id, string FullName, string Email, string Assigned
 }
 
 public record LoginResponse(string Token, DateTime ExpiresAt, UserDto User);
+
+// PUT /api/v1/users/{id}/profile – kunden udfylder eller retter sin profil.
+public record UpdateProfileRequest(
+    string? FullName,
+    DateTime DateOfBirth,
+    string DriversLicenceNumber,
+    DateTime DriversLicenceExpiry);
