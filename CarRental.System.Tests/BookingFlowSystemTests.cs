@@ -231,6 +231,43 @@ public class BookingFlowSystemTests
         Assert.That(await login.Content.ReadAsStringAsync(), Does.Contain("\"Employee\""));
     }
 
+    // ---------- Security: kodeord, kørekort og gætteri ----------
+
+    [Test]
+    public async Task Login_FiveWrongPasswords_ThenBlockedWith429()
+    {
+        // Ny email pr. kørsel, så testen ikke låser en rigtig testbruger.
+        var email = $"gaet-{Guid.NewGuid():N}@test.dk";
+
+        for (var i = 0; i < 5; i++)
+        {
+            var wrong = await _http.PostAsJsonAsync($"{UserUrl}/api/v1/auth/login", new { email, password = "Forkert123!" }, Json);
+            Assert.That(wrong.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+        }
+
+        var blocked = await _http.PostAsJsonAsync($"{UserUrl}/api/v1/auth/login", new { email, password = "Forkert123!" }, Json);
+        Assert.That(blocked.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
+        Assert.That(blocked.Headers.RetryAfter, Is.Not.Null);
+    }
+
+    [TestCase("12345678", "12345678")]       // almindeligt kodeord
+    [TestCase("kort1!", "12345678")]          // for kort kodeord
+    [TestCase("Bilferie2027!", "ABC123")]    // ugyldigt kørekortnummer
+    public async Task Register_WeakPasswordOrInvalidLicence_Returns400(string password, string licence)
+    {
+        var response = await _http.PostAsJsonAsync($"{UserUrl}/api/v1/auth/register", new
+        {
+            fullName = "Test Kunde",
+            email = $"ny-{Guid.NewGuid():N}@test.dk",
+            password,
+            dateOfBirth = new DateTime(1995, 1, 1),
+            driversLicenceNumber = licence,
+            driversLicenceExpiry = DateTime.UtcNow.Date.AddYears(5)
+        }, Json);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+    }
+
     // ---------- helpers ----------
 
     // POST /api/v1/auth/login hos User Service -> JWT.
@@ -309,4 +346,4 @@ public class BookingFlowSystemTests
     private sealed record AvailabilityDto(bool IsAvailable);
     private sealed record QueueInfo(int Consumers, long Acked);
     private sealed record LoginDto(string Token);
-}
+}

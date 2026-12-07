@@ -23,6 +23,7 @@ namespace CarRental.CarService.Controllers;
 public class CarController : ControllerBase
 {
     private const string AdminRole = nameof(UserRole.Admin);
+    private const string StaffRoles = nameof(UserRole.Admin) + "," + nameof(UserRole.Employee);
 
     private readonly ICarService _carService;                    // CQRS: commands (write-model)
     private readonly ICarQueryService _queries;                  // CQRS: queries (read-model)
@@ -146,6 +147,22 @@ public class CarController : ControllerBase
 
         var updated = await _carService.UpdateCarAsync(car);
         return updated is null ? NotFound() : Ok(updated);
+    }
+
+    // Krav (personale): opdatér bilens status, fx sæt den på værksted efter aflevering med skade.
+    // Admin og medarbejdere. Kun driftsstatus: "Available" (i drift) eller "InMaintenance" (på værksted).
+    // Om bilen er booket i en periode, styres af reservationerne – ikke af status.
+    public record CarStatusRequest(CarAvailabilityStatus Status);
+
+    [HttpPut("{carId:int}/status")]
+    [Authorize(Roles = StaffRoles)]
+    public async Task<IActionResult> SetStatus(int carId, CarStatusRequest request)
+    {
+        if (request.Status is not (CarAvailabilityStatus.Available or CarAvailabilityStatus.InMaintenance))
+            return BadRequest("Status must be Available or InMaintenance.");
+
+        var car = await _carService.SetStatusAsync(carId, request.Status);
+        return car is null ? NotFound() : Ok(car);
     }
 
     // Tombstone: bilen markeres som slettet, rækken bliver liggende.

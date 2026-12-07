@@ -1,5 +1,6 @@
 using CarRental.CarService.Models;
 using CarRental.Shared.DTOs;
+using CarRental.Shared.Enums;
 
 namespace CarRental.CarService.Services;
 
@@ -10,6 +11,10 @@ public interface ICarService
 {
     Task<Car> AddCarAsync(Car car);
     Task<Car?> UpdateCarAsync(Car car);
+
+    // Krav (personale): opdatér bilens driftsstatus, fx "på værksted" efter en skade ved aflevering.
+    // null = bilen findes ikke.
+    Task<Car?> SetStatusAsync(int carId, CarAvailabilityStatus status);
 
     // Tombstone: markerer bilen som slettet i stedet for at fjerne rækken.
     Task<bool> RemoveCarAsync(int carId);

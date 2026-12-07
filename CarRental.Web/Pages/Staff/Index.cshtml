@@ -135,7 +135,9 @@
                                 @if (b.Status == BookingStatus.PickedUp)
                                 {
                                     <button name="command" value="return" class="btn btn-primary btn-small"
-                                            data-confirm="Modtag @b.CarMake @b.CarModel? Tjek bilen for nye skader, benzin og kilometer.">Modtag</button>
+                                            data-confirm="Modtag @b.CarMake @b.CarModel? Tjek bilen for nye skader, benzin og kilometer. Bilen kan bookes igen med det samme.">Modtag</button>
+                                    <button name="command" value="return-maintenance" class="btn btn-outline-light btn-small"
+                                            data-confirm="Modtag @b.CarMake @b.CarModel og sæt den på værksted? Bilen kan ikke bookes, før den sættes i drift igen under Flåde.">Modtag · til værksted</button>
                                 }
                                 @if (b.Status == BookingStatus.Pending)
                                 {

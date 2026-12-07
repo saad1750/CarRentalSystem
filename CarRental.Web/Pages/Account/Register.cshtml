@@ -27,6 +27,7 @@
         <div class="field">
             <label asp-for="Input.Password">Kodeord</label>
             <input asp-for="Input.Password" type="password" autocomplete="new-password" />
+            <small class="muted small">Mindst 8 tegn. Undgå almindelige kodeord som "12345678" og din email.</small>
             <span asp-validation-for="Input.Password" class="field-error"></span>
         </div>
         <div class="field">
@@ -36,7 +37,8 @@
         </div>
         <div class="field">
             <label asp-for="Input.DriversLicenceNumber">Kørekortnummer</label>
-            <input asp-for="Input.DriversLicenceNumber" />
+            <input asp-for="Input.DriversLicenceNumber" placeholder="12345678" inputmode="text" />
+            <small class="muted small">8 cifre fra dit danske kørekort (felt 5), fx 12345678.</small>
             <span asp-validation-for="Input.DriversLicenceNumber" class="field-error"></span>
         </div>
         <div class="field">

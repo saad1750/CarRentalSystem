@@ -29,7 +29,8 @@ public class RegisterModel : PageModel
         public string Email { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Vælg et kodeord.")]
-        [MinLength(6, ErrorMessage = "Kodeordet skal være mindst 6 tegn.")]
+        [MinLength(8, ErrorMessage = "Kodeordet skal være mindst 8 tegn.")]
+        [MaxLength(64, ErrorMessage = "Kodeordet må højst være 64 tegn.")]
         public string Password { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Angiv fødselsdato.")]
@@ -37,6 +38,7 @@ public class RegisterModel : PageModel
         public DateTime? DateOfBirth { get; set; }
 
         [Required(ErrorMessage = "Angiv kørekortnummer.")]
+        [RegularExpression(Labels.LicencePattern, ErrorMessage = Labels.LicenceError)]
         public string DriversLicenceNumber { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Angiv udløbsdato for kørekort.")]
@@ -88,6 +90,7 @@ public class RegisterModel : PageModel
             AuthApiClient.CreatePrincipal(response.Result),
             new AuthenticationProperties { ExpiresUtc = response.Result.ExpiresAt });
 
+        TempData["Toast"] = $"Din konto er oprettet. Velkommen, {AuthApiClient.FirstName(response.Result.User.FullName)}!";
         return RedirectToPage("/Cars/Index");
     }
 }

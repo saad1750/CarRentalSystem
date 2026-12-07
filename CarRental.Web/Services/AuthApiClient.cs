@@ -28,11 +28,23 @@ public class AuthApiClient
         _http = http;
     }
 
-    public async Task<LoginResult?> LoginAsync(string email, string password, CancellationToken ct = default)
+    // Error er den tekst, login-siden viser. 429 = for mange forkerte forsøg (User Service' LoginThrottle).
+    public async Task<(LoginResult? Result, string? Error)> LoginAsync(string email, string password, CancellationToken ct = default)
     {
         var response = await _http.PostAsJsonAsync("api/v1/auth/login", new { email, password }, ct);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<LoginResult>(ct) : null;
+        if (response.IsSuccessStatusCode)
+            return (await response.Content.ReadFromJsonAsync<LoginResult>(ct), null);
+
+        return (null, response.StatusCode switch
+        {
+            System.Net.HttpStatusCode.TooManyRequests =>
+                $"For mange forkerte forsøg. Prøv igen om {MinutesUntilRetry(response)} minutter.",
+            _ => "Forkert email eller kodeord."
+        });
     }
+
+    private static int MinutesUntilRetry(HttpResponseMessage response) =>
+        response.Headers.RetryAfter?.Delta is { } delta ? Math.Max(1, (int)Math.Ceiling(delta.TotalMinutes)) : 15;
 
     public async Task<LoginResult?> GoogleLoginAsync(string idToken, CancellationToken ct = default)
     {
@@ -50,9 +62,16 @@ public class AuthApiClient
         return (null, response.StatusCode switch
         {
             System.Net.HttpStatusCode.Conflict => "Der findes allerede en bruger med denne email.",
-            System.Net.HttpStatusCode.BadRequest => "Tjek dine oplysninger og prøv igen.",
+            System.Net.HttpStatusCode.BadRequest => await ReadMessageAsync(response, ct) ?? "Tjek dine oplysninger og prøv igen.",
             _ => $"Kunne ikke oprette brugeren lige nu ({(int)response.StatusCode})."
         });
+    }
+
+    // User Service sender en kort dansk fejltekst ved 400 (fx krav til kodeord eller kørekortnummer).
+    private static async Task<string?> ReadMessageAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        var body = (await response.Content.ReadAsStringAsync(ct)).Trim().Trim('"');
+        return string.IsNullOrWhiteSpace(body) || body.StartsWith('{') ? null : body;
     }
 
     // Laver cookie-identiteten ud fra vores egen JWT-login (både email/kodeord og Google).
@@ -82,6 +101,10 @@ public class AuthApiClient
 
         return new ClaimsPrincipal(new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme));
     }
+
+    // "Lars Pedersen" -> "Lars" (til velkomstbeskeder).
+    public static string FirstName(string fullName) =>
+        fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? fullName;
 
     public static bool NeedsProfile(ClaimsPrincipal user) =>
         user.IsInRole("Customer") && user.FindFirst(ProfileCompleteClaim)?.Value == "false";

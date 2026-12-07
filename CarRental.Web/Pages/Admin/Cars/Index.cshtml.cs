@@ -113,6 +113,21 @@ public class IndexModel : PageModel
         return RedirectToPage();
     }
 
+    // Admin og medarbejdere (krav: personale opdaterer bilens status). Car Service tillader kun
+    // Available (i drift) og InMaintenance (på værksted).
+    public async Task<IActionResult> OnPostStatusAsync(int carId, CarStatus status, CancellationToken ct)
+    {
+        var result = await _cars.SetStatusAsync(carId, status, ct);
+        if (result.Ok)
+            TempData["Toast"] = status == CarStatus.InMaintenance
+                ? $"{result.Value!.Make} {result.Value.Model} er sat på værksted og kan ikke bookes."
+                : $"{result.Value!.Make} {result.Value.Model} er i drift igen og kan bookes.";
+        else
+            ActionError = result.Error;
+
+        return RedirectToPage();
+    }
+
     public async Task<IActionResult> OnPostDeleteAsync(int carId, CancellationToken ct)
     {
         if (!CanEdit)

@@ -33,7 +33,7 @@ public class ProfileModel : PageModel
         public DateTime? DateOfBirth { get; set; }
 
         [Required(ErrorMessage = "Angiv kørekortnummer.")]
-        [StringLength(50)]
+        [RegularExpression(Labels.LicencePattern, ErrorMessage = Labels.LicenceError)]
         public string DriversLicenceNumber { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Angiv udløbsdato for kørekort.")]

@@ -52,6 +52,23 @@ public class CarService : ICarService
         return existing;
     }
 
+    // Kun status ændres; resten af bilen (pris, model ...) kan kun admin rette via UpdateCarAsync.
+    public async Task<Car?> SetStatusAsync(int carId, CarAvailabilityStatus status)
+    {
+        var car = await _db.Cars.FirstOrDefaultAsync(c => c.Id == carId);
+        if (car is null)
+            return null;
+
+        if (car.Status != status)
+        {
+            car.Status = status;
+            await _db.SaveChangesAsync();
+            await CarListingProjector.ProjectAsync(_db, carId); // read-modellen: på værksted = ikke søgbar
+        }
+
+        return car;
+    }
+
     // Tombstone pattern: rækken slettes ikke, den markeres som slettet.
     // Gamle bookinger peger stadig på et gyldigt bil-id, og admin kan se hvad der er fjernet.
     // Query filteret (!IsDeleted) gør, at en allerede slettet bil ikke rammes igen,

@@ -29,7 +29,7 @@ public class IndexModel : PageModel
         public string Email { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Vælg et kodeord.")]
-        [MinLength(6, ErrorMessage = "Kodeordet skal være mindst 6 tegn.")]
+        [MinLength(8, ErrorMessage = "Kodeordet skal være mindst 8 tegn.")]
         public string Password { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Skriv arbejdssted.")]
@@ -49,7 +49,7 @@ public class IndexModel : PageModel
         public string Email { get; set; } = string.Empty;
 
         // Valgfrit: tomt = behold det nuværende kodeord.
-        [MinLength(6, ErrorMessage = "Kodeordet skal være mindst 6 tegn.")]
+        [MinLength(8, ErrorMessage = "Kodeordet skal være mindst 8 tegn.")]
         public string? Password { get; set; }
 
         [Required(ErrorMessage = "Skriv arbejdssted.")]

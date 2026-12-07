@@ -390,4 +390,49 @@ public class CarServiceTests
         var deleted = await _queries.GetDeletedAsync();
         Assert.That(deleted.Select(c => c.Id), Is.EqualTo(new[] { car.Id }));
     }
+
+    // ---------- Personale: driftsstatus (fx på værksted efter aflevering) ----------
+
+    [Test]
+    public async Task SetStatus_InMaintenance_HidesCarFromSearch_AndBlocksBooking()
+    {
+        var car = await AddCarAsync();
+
+        var updated = await _sut.SetStatusAsync(car.Id, CarAvailabilityStatus.InMaintenance);
+
+        Assert.That(updated!.Status, Is.EqualTo(CarAvailabilityStatus.InMaintenance));
+        Assert.That(await _queries.SearchAsync(new CarSearchCriteria()), Is.Empty);
+        var availability = await _sut.CheckAvailabilityAsync(new CarAvailabilityRequestDto { CarId = car.Id });
+        Assert.That(availability.IsAvailable, Is.False);
+    }
+
+    [Test]
+    public async Task SetStatus_BackToAvailable_CarCanBeFoundAgain()
+    {
+        var car = await AddCarAsync(status: CarAvailabilityStatus.InMaintenance);
+
+        await _sut.SetStatusAsync(car.Id, CarAvailabilityStatus.Available);
+
+        Assert.That((await _queries.SearchAsync(new CarSearchCriteria())).Select(c => c.CarId), Is.EqualTo(new[] { car.Id }));
+    }
+
+    [Test]
+    public async Task SetStatus_UnknownCar_ReturnsNull()
+    {
+        Assert.That(await _sut.SetStatusAsync(999, CarAvailabilityStatus.InMaintenance), Is.Null);
+    }
+
+    // Security: medarbejdere må ændre status, men kun admin må tilføje, rette og fjerne biler.
+    [TestCase(nameof(CarRental.CarService.Controllers.CarController.SetStatus), "Admin,Employee")]
+    [TestCase(nameof(CarRental.CarService.Controllers.CarController.AddCar), "Admin")]
+    [TestCase(nameof(CarRental.CarService.Controllers.CarController.UpdateCar), "Admin")]
+    [TestCase(nameof(CarRental.CarService.Controllers.CarController.RemoveCar), "Admin")]
+    public void FleetEndpoints_RequireTheRightRoles(string action, string roles)
+    {
+        var method = typeof(CarRental.CarService.Controllers.CarController).GetMethod(action)!;
+        var authorize = method.GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), false)
+            .Cast<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>().Single();
+
+        Assert.That(authorize.Roles, Is.EqualTo(roles));
+    }
 }

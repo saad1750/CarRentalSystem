@@ -97,6 +97,11 @@ public abstract class ApiClientBase
 // Danske tekster og CSS-klasser til visning.
 public static class Labels
 {
+    // Dansk kørekortnummer: 8 cifre, evt. med "DK" foran (samme regel som User Service' UserValidation).
+    // Skrevet uden (?i), så browserens JavaScript-validering også forstår det.
+    public const string LicencePattern = @"^\s*([Dd][Kk][\s-]?)?\d{8}\s*$";
+    public const string LicenceError = "Kørekortnummeret skal være 8 cifre, fx 12345678 eller DK-12345678.";
+
     public static string CarType(CarType type) => type switch
     {
         Services.CarType.Economy => "Economy",

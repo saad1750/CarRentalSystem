@@ -1,6 +1,7 @@
 using CarRental.Web.Services;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -91,6 +92,12 @@ if (!string.IsNullOrWhiteSpace(googleClientId))
 
                 context.Principal = AuthApiClient.CreatePrincipal(result);
                 context.Properties!.ExpiresUtc = result.ExpiresAt;
+
+                // Kort bekræftelse på næste side (Shared/_Toast.cshtml), ligesom ved almindeligt login.
+                var tempData = context.HttpContext.RequestServices
+                    .GetRequiredService<ITempDataDictionaryFactory>().GetTempData(context.HttpContext);
+                tempData["Toast"] = $"Du er logget ind med Google. Velkommen, {AuthApiClient.FirstName(result.User.FullName)}!";
+                tempData.Save();
 
                 // Nye Google-kunder mangler fødselsdato og kørekort – send dem til "Udfyld profil".
                 if (!result.User.ProfileComplete)

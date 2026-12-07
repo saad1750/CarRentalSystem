@@ -16,13 +16,16 @@ public class AuthController : ControllerBase
     private readonly IUserService _userService;
     private readonly ITokenService _tokenService;
     private readonly IGoogleTokenValidator _googleValidator;
+    private readonly ILoginThrottle _loginThrottle;
 
     // Sat op via DI i Program.cs.
-    public AuthController(IUserService userService, ITokenService tokenService, IGoogleTokenValidator googleValidator)
+    public AuthController(IUserService userService, ITokenService tokenService, IGoogleTokenValidator googleValidator,
+        ILoginThrottle loginThrottle)
     {
         _userService = userService;
         _tokenService = tokenService;
         _googleValidator = googleValidator;
+        _loginThrottle = loginThrottle;
     }
 
     // Det frontend sender ved registrering — de sidste tre felter bruges
@@ -39,12 +42,18 @@ public class AuthController : ControllerBase
     [AllowAnonymous]
     public async Task<IActionResult> Register(RegisterCustomerRequest request)
     {
+        // Krav til kodeord og kørekortnummer tjekkes her, ikke kun i frontend (400 med dansk fejltekst).
+        var error = UserValidation.ValidateRegistration(request.FullName, request.Email, request.Password,
+            request.DateOfBirth, request.DriversLicenceNumber, request.DriversLicenceExpiry, DateTime.UtcNow);
+        if (error is not null)
+            return BadRequest(error);
+
         var customer = new Customer
         {
-            FullName = request.FullName,
+            FullName = request.FullName.Trim(),
             Email = request.Email,
             DateOfBirth = request.DateOfBirth,
-            DriversLicenceNumber = request.DriversLicenceNumber,
+            DriversLicenceNumber = UserValidation.NormalizeLicenceNumber(request.DriversLicenceNumber)!,
             DriversLicenceExpiry = request.DriversLicenceExpiry
         };
 
@@ -60,15 +69,28 @@ public class AuthController : ControllerBase
     public record LoginRequest(string Email, string Password);
 
     // Krav: login. Returnerer en JWT med brugerens rolle (Customer/Admin/Employee).
+    // Efter 5 forkerte forsøg på samme email inden for 15 minutter svares 429 (se LoginThrottle).
     [HttpPost("login")]
     [AllowAnonymous]
     public async Task<ActionResult<LoginResponse>> Login(LoginRequest request)
     {
-        var user = await _userService.LoginAsync(request.Email, request.Password);
+        var email = request.Email ?? string.Empty;
+
+        if (_loginThrottle.RetryAfter(email) is { } wait)
+        {
+            Response.Headers.RetryAfter = ((int)Math.Ceiling(wait.TotalSeconds)).ToString();
+            return StatusCode(StatusCodes.Status429TooManyRequests, "Too many failed login attempts. Try again later.");
+        }
+
+        var user = await _userService.LoginAsync(email, request.Password ?? string.Empty);
 
         if (user is null)
+        {
+            _loginThrottle.RegisterFailure(email);
             return Unauthorized("Invalid email or password.");
+        }
 
+        _loginThrottle.Reset(email);
         return Ok(CreateLoginResponse(user));
     }
 
