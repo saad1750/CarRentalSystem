@@ -288,6 +288,33 @@ public class PaymentApiIntegrationTests
         Assert.That(await PaymentsInDatabaseAsync(bookingId), Is.Empty);
     }
 
+    // ---------- Betalingsstatus for personalets overblik ----------
+
+    [Test]
+    public async Task GetByBookings_AsEmployee_ReturnsLatestPaymentPerBooking()
+    {
+        var bookingId = NewBookingId();
+        await _client.PostAsJsonAsync(Route, new { bookingId, amount = 650m });
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"{Route}?bookingId={bookingId}&bookingId=999999");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer",
+            CreateToken(JwtKey, DateTime.UtcNow.AddMinutes(30), role: "Employee"));
+        var response = await _client.SendAsync(request);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var payments = await response.Content.ReadFromJsonAsync<List<Payment>>(Json);
+        Assert.That(payments!.Select(p => p.BookingId), Is.EqualTo(new[] { bookingId }));
+    }
+
+    [Test]
+    public async Task GetByBookings_AsCustomer_Returns403()
+    {
+        // _client sender et kunde-token.
+        var response = await _client.GetAsync($"{Route}?bookingId=1");
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+    }
+
     // ---------- Security: authentication (JWT) ----------
 
     [Test]
@@ -332,7 +359,7 @@ public class PaymentApiIntegrationTests
     // ---------- Hjælpemetoder ----------
 
     // Laver et token på samme måde som User Service (JwtTokenService).
-    private static string CreateToken(string key, DateTime expires)
+    private static string CreateToken(string key, DateTime expires, string role = "Customer")
     {
         var descriptor = new SecurityTokenDescriptor
         {
@@ -347,7 +374,7 @@ public class PaymentApiIntegrationTests
             {
                 new Claim(JwtRegisteredClaimNames.Sub, "1"),
                 new Claim("name", "Test Kunde"),
-                new Claim("role", "Customer")
+                new Claim("role", role)
             })
         };
         return new JsonWebTokenHandler().CreateToken(descriptor);

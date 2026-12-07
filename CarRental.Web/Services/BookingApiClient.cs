@@ -128,7 +128,19 @@ public class BookingApiClient
         {
             HttpStatusCode.Unauthorized => "Du skal logge ind igen.",
             HttpStatusCode.Forbidden => "Du har ikke adgang til denne booking.",
-            _ => string.IsNullOrWhiteSpace(text) ? $"Fejl ({(int)response.StatusCode})." : text.Trim('"')
+            _ => string.IsNullOrWhiteSpace(text) ? $"Fejl ({(int)response.StatusCode})." : Translate(text.Trim('"'))
         });
     }
+
+    // De almindeligste beskeder fra Booking Service på dansk. Ukendte vises som de er.
+    private static string Translate(string message) => message switch
+    {
+        "Car is not available for the selected period." => "Bilen er ikke ledig i den valgte periode. Vælg andre datoer eller en anden bil.",
+        "Car was just booked by another customer for this period." => "En anden kunde har lige booket bilen i den periode. Vælg andre datoer eller en anden bil.",
+        "An overlapping booking already exists for this car." => "Bilen er allerede booket i en del af perioden.",
+        "End date must be after start date." => "Afleveringsdatoen skal være efter afhentningsdatoen.",
+        "Customer is under 21 years old" => "Du skal være mindst 21 år for at leje en bil.",
+        "Customer does not have a valid driver's licence" => "Du skal have et gyldigt kørekort for at leje en bil. Tjek din profil.",
+        _ => message
+    };
 }

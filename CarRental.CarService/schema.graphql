@@ -17,7 +17,7 @@ type CarListing {
 }
 
 type CarQueries {
-  cars(location: String type: CarType maxPricePerDay: Decimal minPassengers: Int onlyAvailable: Boolean! = true): [CarListing!]!
+  cars(location: String type: CarType maxPricePerDay: Decimal minPassengers: Int onlyAvailable: Boolean! = true from: DateTime to: DateTime): [CarListing!]!
   carById(carId: Int!): CarListing
   recommendCars(passengers: Int! maxPricePerDay: Decimal! wishes: String): CarRecommendationResult!
 }

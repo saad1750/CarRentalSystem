@@ -9,8 +9,10 @@ public interface ICarServiceClient
 
     // Bilinfo til snapshot på bookingen. Null hvis bilen ikke kan hentes.
     Task<CarDetailsDto?> GetCarDetailsAsync(int carId);
-    Task<bool> TryReserveAsync(int carId);
+    // Reserverer bilen i perioden. False hvis perioden overlapper en anden reservation.
+    Task<bool> TryReserveAsync(int carId, DateTime start, DateTime end);
 
-    // True hvis Car Service frigav bilen. False hvis Car Service ikke kunne nås eller svarede med fejl.
-    Task<bool> ReleaseAsync(int carId);
+    // Frigiver bilen i perioden. True hvis Car Service svarede OK.
+    // False hvis Car Service ikke kunne nås eller svarede med fejl.
+    Task<bool> ReleaseAsync(int carId, DateTime start, DateTime end);
 }

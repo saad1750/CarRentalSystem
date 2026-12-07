@@ -20,6 +20,7 @@ Uden gyldigt token svarer servicen `401 Unauthorized`.
 |---|---|---|
 | POST | `/api/v1/payments` | Betal en booking. Body: `{ "bookingId": 5, "amount": 1197 }`. Header: `Idempotency-Key` (anbefalet). |
 | GET | `/api/v1/payments/booking/{bookingId}` | Seneste betaling for en booking |
+| GET | `/api/v1/payments?bookingId=1&bookingId=2` | Kun Admin/Employee: seneste betaling for flere bookinger på én gang (højst 100). Bruges af personalets overblik |
 
 Før der trækkes penge, spørger servicen Booking Service (REST `GET /api/v1/bookings/history/{customerId}` med kundens eget token), om bookingen tilhører kunden (JWT `sub`), og om beløbet er bookingens pris. Klientens beløb stoles der ikke på:
 

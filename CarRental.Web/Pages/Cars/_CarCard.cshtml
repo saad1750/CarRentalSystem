@@ -5,6 +5,8 @@
     var canBook = ViewData["CanBook"] as bool? ?? true;
     var type = Labels.ParseCarType(Model.Type);
     var badge = Labels.CarBadge(Model.DisplayName, type, Model.PricePerDay);
+    var from = ViewData["From"] as string;
+    var to = ViewData["To"] as string;
 }
 <article class="car-card">
     <div class="car-card-top">
@@ -35,7 +37,7 @@
         </div>
         @if (canBook)
         {
-            <a class="btn btn-primary" asp-page="/Bookings/Create" asp-route-carId="@Model.CarId" aria-label="Book @Model.DisplayName">Book</a>
+            <a class="btn btn-primary" asp-page="/Bookings/Create" asp-route-carId="@Model.CarId" asp-route-start="@from" asp-route-end="@to" aria-label="Book @Model.DisplayName">Book</a>
         }
     </div>
 </article>

@@ -101,9 +101,9 @@ Alle id'er er tal i kronologisk rækkefølge, og alle brugere har kodeordet **`T
 |---|---|---|---|---|---|
 | 1 | Peugeot 208 | Economy | 5 | 279 | Available |
 | 2 | Fiat 500 | Economy | 4 | 249 | Available |
-| 3 | Toyota Corolla | Compact | 5 | 379 | RentedOut (booking 5) |
-| 4 | Hyundai i30 | Compact | 5 | 359 | Reserved (booking 7) |
-| 5 | Audi Q5 | SUV | 5 | 749 | Reserved (booking 8) |
+| 3 | Toyota Corolla | Compact | 5 | 379 | Available – reserveret 14.–20. nov. (booking 5) |
+| 4 | Hyundai i30 | Compact | 5 | 359 | Available – reserveret 28. nov.–1. dec. (booking 7) |
+| 5 | Audi Q5 | SUV | 5 | 749 | Available – reserveret 20.–27. dec. (booking 8) |
 | 6 | Mercedes-Benz GLC | SUV | 5 | 949 | Available |
 | 7 | BMW 5 Series | Luxury | 5 | 1099 | Available |
 | 8 | Polestar 2 | Luxury | 5 | 949 | **InMaintenance** (kan ikke bookes) |

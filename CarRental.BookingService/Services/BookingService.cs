@@ -79,7 +79,7 @@ public class BookingService : IBookingService
         var car = await _carServiceClient.GetCarDetailsAsync(carId);
 
         // Krav: først-til-mølle, aldrig double booking — atomisk hos Car Service.
-        var reserved = await _carServiceClient.TryReserveAsync(carId);
+        var reserved = await _carServiceClient.TryReserveAsync(carId, startDate, endDate);
         if (!reserved)
         {
             // Kom samme request to gange samtidig, kan den første lige have reserveret
@@ -91,7 +91,7 @@ public class BookingService : IBookingService
                     return previous;
             }
 
-            return new BookingResult(false, "Car was just reserved by another customer.", null);
+            return new BookingResult(false, "Car was just booked by another customer for this period.", null);
         }
 
         // Saga trin 1 er gennemført: bilen er reserveret. Nu venter bookingen på betaling.
@@ -138,7 +138,7 @@ public class BookingService : IBookingService
         {
             // Kompensation: bilen er reserveret i Car Service, men bookingen blev ikke
             // gemt (fx databasen er nede). Frigiv bilen, så den ikke er låst for evigt.
-            await _carServiceClient.ReleaseAsync(carId);
+            await _carServiceClient.ReleaseAsync(carId, startDate, endDate);
             throw;
         }
 
@@ -293,7 +293,7 @@ public class BookingService : IBookingService
                     booking.CarReleasePending = false;
                     confirmedNow = true;
                 }
-                else if (await _carServiceClient.TryReserveAsync(booking.CarId))
+                else if (await _carServiceClient.TryReserveAsync(booking.CarId, booking.StartDate, booking.EndDate))
                 {
                     confirmedNow = true;
                 }
@@ -432,7 +432,7 @@ public class BookingService : IBookingService
     private async Task<bool> TryReleaseCarAsync(Booking booking)
     {
         booking.CarReleasePending = true;
-        if (!await _carServiceClient.ReleaseAsync(booking.CarId))
+        if (!await _carServiceClient.ReleaseAsync(booking.CarId, booking.StartDate, booking.EndDate))
         {
             await _db.SaveChangesAsync();
             return false;

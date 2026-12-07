@@ -659,3 +659,9 @@ a:focus-visible, button:focus-visible, select:focus-visible, summary:focus-visib
 .row-alert td:first-child { box-shadow: inset 3px 0 0 var(--danger); }
 .small-inline { font-size: .8rem; margin-right: 6px; }
 .pager { display: flex; justify-content: center; align-items: center; gap: 16px; padding: 18px 0 4px; }
+
+/* ---------- Bilsøgning med datoer ---------- */
+.search-bar-6 { grid-template-columns: 1.1fr 1fr 1fr 1fr 1fr .7fr auto; }
+.search-bar-6 input[type="date"] { color-scheme: dark; }
+@media (max-width: 1100px) { .search-bar-6 { grid-template-columns: 1fr 1fr 1fr; } .search-bar-6 .btn-search { padding: 16px; } }
+@media (max-width: 760px) { .search-bar-6 { grid-template-columns: 1fr; } }

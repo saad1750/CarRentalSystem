@@ -12,7 +12,8 @@ namespace CarRental.CarService.GraphQL;
 //
 // Eksempel:
 //   query {
-//     cars(location: "København", type: SUV, maxPricePerDay: 800) {
+//     cars(location: "København", type: SUV, maxPricePerDay: 800,
+//          from: "2027-03-01T09:00:00Z", to: "2027-03-04T09:00:00Z") {
 //       carId displayName type passengerCapacity pricePerDay
 //     }
 //   }
@@ -26,9 +27,11 @@ public class CarQueries
         decimal? maxPricePerDay = null,
         int? minPassengers = null,
         bool onlyAvailable = true,
+        DateTime? from = null,
+        DateTime? to = null,
         CancellationToken cancellationToken = default) =>
         queries.SearchAsync(
-            new CarSearchCriteria(location, type, maxPricePerDay, minPassengers, onlyAvailable),
+            new CarSearchCriteria(location, type, maxPricePerDay, minPassengers, onlyAvailable, from, to),
             cancellationToken);
 
     public Task<CarListing?> GetCarById(

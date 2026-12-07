@@ -14,11 +14,11 @@ Owns the car fleet: which cars exist, where they are, what they cost, and whethe
 
 | Method | Endpoint | Access | Description |
 |---|---|---|---|
-| GET | `/api/v1/cars/search?location=&type=&startDate=&endDate=` | Anonymous | Search for available cars |
+| GET | `/api/v1/cars/search?location=&type=&startDate=&endDate=` | Anonymous | Search for available cars. With `startDate` and `endDate`, cars that are reserved in an overlapping period are left out |
 | GET | `/api/v1/cars/recommendations?passengers=&maxPrice=` | Anonymous | Cars with enough seats under the price, cheapest first |
 | POST | `/api/v1/cars/availability` | Service-to-service | Is the car free in the period, and what does it cost |
-| POST | `/api/v1/cars/{carId}/reserve` | Service-to-service | Reserve the car. `409 Conflict` if someone else got it first |
-| POST | `/api/v1/cars/{carId}/release` | Service-to-service | Make the car bookable again (cancellation or failed payment) |
+| POST | `/api/v1/cars/{carId}/reserve` | Service-to-service | Reserve the car for a period. Body: `{ startDate, endDate }`. `409 Conflict` if the period overlaps another reservation |
+| POST | `/api/v1/cars/{carId}/release` | Service-to-service | Remove the reservation for a period (cancellation, failed payment or return). Body: `{ startDate, endDate }` |
 | POST | `/api/v1/cars` | Admin | Add a car |
 | PUT | `/api/v1/cars/{carId}` | Admin | Update a car |
 | DELETE | `/api/v1/cars/{carId}` | Admin | Remove a car |
@@ -32,8 +32,13 @@ The service-to-service endpoints are called by Booking Service without a user to
 
 ## Concurrency
 
-Reserving a car is one atomic `UPDATE ... WHERE Status = Available` in the database. If many
-customers try to book the same car at the same time, exactly one wins and the rest get `409`.
+A car has a calendar of reservations (`car_reservations`: car, start, end). A car booked in
+February can still be booked in March; only overlapping periods are refused. Reserving runs in one
+transaction that first takes a PostgreSQL advisory lock for that car (`pg_advisory_xact_lock(carId)`),
+then checks for an overlapping reservation and inserts the new one. If many customers try to book the
+same car for the same period at the same time, exactly one wins and the rest get `409`. The lock is
+in the database, so this also holds with several instances of Car Service, and different cars never
+wait for each other.
 Updates from admins use optimistic concurrency (PostgreSQL's `xmin` column), so two admins cannot
 overwrite each other's changes without noticing.
 
@@ -45,7 +50,9 @@ Service, because a booking needs an immediate answer on whether the car is free.
 ## Data
 
 Own PostgreSQL database `cardb` with a `cars` table: make, model, type, passenger capacity,
-price per day, location and status (`Available`, `Reserved`, `RentedOut`, `InMaintenance`).
+price per day, location and operational status (`Available`, `InMaintenance`, plus the older
+`Reserved`/`RentedOut`, which an admin can still set by hand), and a `car_reservations` table with
+the reserved periods. Whether a car is free on certain dates comes from the reservations, not the status.
 With `Database:SeedTestData = true` 27 test cars in København (all five car types, ids 1–27) are added.
 Cars whose id is missing are inserted on every startup, so an existing database also gets new test cars.
 
@@ -98,7 +105,7 @@ customers can reserve the same car at the same time.
 
 - **CQRS**: ændringer (opret/ret/slet/reservér/frigiv) går via REST og skriver til `cars`. Søgning læser fra den flade, indekserede read-model `car_listings`, som `CarListingProjector` opdaterer efter hver ændring (idempotent upsert) og genopbygger ved opstart. Søgetrafikken (langt den største) rammer altså en simpel tabel, og forretningsreglerne for reservation ligger kun på write-siden. `availability` læser bevidst write-modellen, fordi den skal være helt opdateret.
 - **Tombstone**: `DELETE` sætter `IsDeleted`/`DeletedAt` i stedet for at slette rækken, så gamle bookinger stadig peger på en gyldig bil. Et globalt EF Core query filter skjuler slettede biler. `GET /api/v1/cars/deleted` (Admin) viser dem.
-- **GraphQL** (`/graphql`, åben): `cars(location, type, maxPricePerDay, minPassengers, onlyAvailable)`, `carById(carId)` og `recommendCars(passengers, maxPricePerDay, wishes)`. Frontenden (`CarRental.Web/Pages/Cars`) bruger GraphQL, booking og betaling bruger REST.
+- **GraphQL** (`/graphql`, åben): `cars(location, type, maxPricePerDay, minPassengers, onlyAvailable, from, to)`, `carById(carId)` og `recommendCars(passengers, maxPricePerDay, wishes)`. Frontenden (`CarRental.Web/Pages/Cars`) bruger GraphQL, booking og betaling bruger REST.
 - **AI (Ollama)**: kandidater forfiltreres i read-modellen (ledig, nok pladser, under maks-pris), sprogmodellen rangerer dem med en begrundelse, og svaret valideres mod kandidaternes id'er (beskytter mod hallucinationer og prompt injection). Er Ollama nede, langsom (`Ollama:TimeoutSeconds`) eller svarer forkert, returneres de billigste passende biler med `source: "Fallback"`.
 
 ```graphql

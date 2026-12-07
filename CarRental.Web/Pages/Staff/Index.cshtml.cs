@@ -15,11 +15,13 @@ public class IndexModel : PageModel
 
     private readonly UserApiClient _users;
     private readonly BookingApiClient _bookings;
+    private readonly PaymentApiClient _payments;
 
-    public IndexModel(UserApiClient users, BookingApiClient bookings)
+    public IndexModel(UserApiClient users, BookingApiClient bookings, PaymentApiClient payments)
     {
         _users = users;
         _bookings = bookings;
+        _payments = payments;
     }
 
     public static readonly (string Key, string Label, string Hint)[] Views =
@@ -38,6 +40,9 @@ public class IndexModel : PageModel
     public BookingPage Result { get; private set; } = new(new(), 0, 1, PageSize);
     public Dictionary<string, int> Counts { get; private set; } = new();
     public Dictionary<int, CustomerInfo> Customers { get; private set; } = new();
+
+    // Krav (admin): betalingsstatus for bookingerne. Hentes fra Payment Service for hele siden på én gang.
+    public Dictionary<int, PaymentInfo> Payments { get; private set; } = new();
     public string? Error { get; private set; }
 
     [TempData] public string? ActionError { get; set; }
@@ -71,6 +76,16 @@ public class IndexModel : PageModel
         {
             Error ??= "Kunne ikke hente bookinger lige nu.";
         }
+
+        // Betalingerne er "nice to have" på siden: er Payment Service nede, vises bookingerne stadig.
+        try
+        {
+            Payments = await _payments.GetByBookingsAsync(Result.Items.Select(b => b.Id), ct);
+        }
+        catch (HttpRequestException)
+        {
+            Error ??= "Betalingsstatus kunne ikke hentes lige nu.";
+        }
     }
 
     // command: "confirm", "pickup", "return" eller "cancel".
@@ -94,6 +109,8 @@ public class IndexModel : PageModel
     }
 
     public CustomerInfo? CustomerOf(BookingInfo b) => Customers.GetValueOrDefault(b.CustomerId);
+
+    public PaymentInfo? PaymentOf(BookingInfo b) => Payments.GetValueOrDefault(b.Id);
 
     public static bool IsOverdue(BookingInfo b) =>
         b.Status == BookingStatus.PickedUp && b.EndDate.ToUniversalTime() < DateTime.UtcNow;

@@ -71,44 +71,85 @@ public class CarService : ICarService
         return deleted > 0;
     }
 
-    // Krav: realtidstjek af tilgængelighed.
+    // Krav: realtidstjek af tilgængelighed for en periode.
+    // Uden periode (StartDate/EndDate ikke sat) tjekkes kun, at bilen findes og er i drift.
     public async Task<CarAvailabilityResponseDto> CheckAvailabilityAsync(CarAvailabilityRequestDto request)
     {
         var car = await _db.Cars.AsNoTracking().FirstOrDefaultAsync(c => c.Id == request.CarId);
+        var available = car is not null && car.Status == CarAvailabilityStatus.Available;
+
+        if (available && HasPeriod(request.StartDate, request.EndDate))
+        {
+            var (start, end) = (ToUtc(request.StartDate), ToUtc(request.EndDate));
+            available = !await OverlapsAsync(request.CarId, start, end);
+        }
 
         return new CarAvailabilityResponseDto
         {
             CarId = request.CarId,
-            IsAvailable = car is not null && car.Status == CarAvailabilityStatus.Available,
+            IsAvailable = available,
             PricePerDay = car?.PricePerDay ?? 0m
         };
     }
 
     // Krav: først-til-mølle, aldrig double booking.
-    // Én atomisk UPDATE ... WHERE Status = 'Available' i databasen: kun den første
-    // af to samtidige forespørgsler ændrer rækken, den anden rammer 0 rækker.
-    // Virker også når der kører flere instanser af Car Service.
-    public async Task<bool> TryReserveAsync(int carId)
+    // Tjek og indsættelse sker i én transaktion med en PostgreSQL advisory lock pr. bil:
+    // kommer to bookinger af samme bil samtidig, venter den ene på den anden og ser
+    // derefter den første reservation. Låsen ligger i databasen, så det virker også
+    // med flere instanser af Car Service. Forskellige biler låser ikke hinanden.
+    public async Task<bool> TryReserveAsync(int carId, DateTime startDate, DateTime endDate)
     {
-        var updated = await _db.Cars
-            .Where(c => c.Id == carId && c.Status == CarAvailabilityStatus.Available)
-            .ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, CarAvailabilityStatus.Reserved));
+        var (start, end) = (ToUtc(startDate), ToUtc(endDate));
+        if (end <= start)
+            return false;
 
-        if (updated == 1)
-            await CarListingProjector.ProjectAsync(_db, carId);
+        // Databasen er sat op med automatiske genforsøg (EnableRetryOnFailure i Program.cs).
+        // En transaktion skal så køres gennem "execution strategy", så hele blokken
+        // (lås, tjek og indsæt) prøves igen samlet, hvis forbindelsen svigter.
+        var strategy = _db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
+        {
+            _db.ChangeTracker.Clear(); // et tidligere, fejlet forsøg må ikke efterlade en reservation
 
-        return updated == 1;
+            await using var transaction = await _db.Database.BeginTransactionAsync();
+            await _db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({(long)carId})");
+
+            var car = await _db.Cars.AsNoTracking().FirstOrDefaultAsync(c => c.Id == carId);
+            if (car is null || car.Status != CarAvailabilityStatus.Available)
+                return false; // slettet, ukendt eller på værksted (transaktionen rulles tilbage)
+
+            if (await OverlapsAsync(carId, start, end))
+                return false;
+
+            _db.CarReservations.Add(new CarReservation { CarId = carId, StartDate = start, EndDate = end });
+            await _db.SaveChangesAsync();
+            await transaction.CommitAsync(); // låsen slippes her
+            return true;
+        });
     }
 
     // Kaldes af Booking Service ved annullering, fejlet betaling eller aflevering.
-    // Biler på værksted røres ikke.
-    public async Task ReleaseAsync(int carId)
+    // Fjerner reservationen, der overlapper perioden (der kan højst være én pr. bil og periode).
+    // Idempotent: findes reservationen ikke (længere), sker der ingenting.
+    public async Task ReleaseAsync(int carId, DateTime startDate, DateTime endDate)
     {
-        var updated = await _db.Cars
-            .Where(c => c.Id == carId && c.Status != CarAvailabilityStatus.InMaintenance)
-            .ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, CarAvailabilityStatus.Available));
-
-        if (updated > 0)
-            await CarListingProjector.ProjectAsync(_db, carId);
+        var (start, end) = (ToUtc(startDate), ToUtc(endDate));
+        await _db.CarReservations
+            .Where(r => r.CarId == carId && r.StartDate < end && r.EndDate > start)
+            .ExecuteDeleteAsync();
     }
+
+    private Task<bool> OverlapsAsync(int carId, DateTime start, DateTime end) =>
+        _db.CarReservations.AnyAsync(r => r.CarId == carId && r.StartDate < end && r.EndDate > start);
+
+    private static bool HasPeriod(DateTime start, DateTime end) =>
+        start != default && end != default && end > start;
+
+    // PostgreSQL (timestamptz) kræver UTC. Datoer uden tidszone opfattes som UTC.
+    internal static DateTime ToUtc(DateTime value) => value.Kind switch
+    {
+        DateTimeKind.Utc => value,
+        DateTimeKind.Local => value.ToUniversalTime(),
+        _ => DateTime.SpecifyKind(value, DateTimeKind.Utc)
+    };
 }

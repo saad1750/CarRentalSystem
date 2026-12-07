@@ -68,6 +68,19 @@ public class PaymentController : ControllerBase
         }
     }
 
+    // Krav (admin): "View payment statuses related to reservations".
+    // Personalets overblik henter betalingsstatus for en hel side bookinger på én gang:
+    // GET /api/v1/payments?bookingId=1&bookingId=2 ... (højst 100).
+    [HttpGet]
+    [Authorize(Roles = "Admin,Employee")]
+    public async Task<IActionResult> GetByBookings([FromQuery] int[] bookingId)
+    {
+        if (bookingId.Length > 100)
+            return BadRequest("At most 100 booking ids per request.");
+
+        return Ok(await _paymentService.GetLatestByBookingIdsAsync(bookingId));
+    }
+
     [HttpGet("booking/{bookingId:int}")]
     public async Task<IActionResult> GetByBooking(int bookingId)
     {

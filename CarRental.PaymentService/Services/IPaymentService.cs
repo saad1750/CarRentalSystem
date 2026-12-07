@@ -10,6 +10,9 @@ public interface IPaymentService
 
     Task<Payment?> GetByBookingIdAsync(int bookingId);
 
+    // Personalets overblik: seneste betaling for hver af de givne bookinger (én forespørgsel pr. side).
+    Task<List<Payment>> GetLatestByBookingIdsAsync(IReadOnlyCollection<int> bookingIds);
+
     // Saga-kompensation. Idempotent: refunderes samme booking to gange, sker der kun én refund.
     // Returnerer null hvis der ikke er en vellykket betaling at refundere.
     Task<Payment?> RefundAsync(int bookingId, decimal refundAmount);

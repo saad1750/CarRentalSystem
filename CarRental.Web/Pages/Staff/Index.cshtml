@@ -57,7 +57,7 @@
     else if (Model.Result.Items.Count > 0)
     {
         <table class="table">
-            <thead><tr><th>#</th><th>Kunde</th><th>Bil</th><th>@(todayView ? "Tidspunkt" : "Periode")</th><th>Status</th><th>Pris</th><th></th></tr></thead>
+            <thead><tr><th>#</th><th>Kunde</th><th>Bil</th><th>@(todayView ? "Tidspunkt" : "Periode")</th><th>Status</th><th>Betaling</th><th></th></tr></thead>
             <tbody>
                 @foreach (var b in Model.Result.Items)
                 {
@@ -108,7 +108,22 @@
                                 <br /><span class="status status-error">Skal refunderes</span>
                             }
                         </td>
-                        <td>@Labels.Kr(b.TotalPrice)</td>
+                        <td>
+                            @Labels.Kr(b.TotalPrice)<br />
+                            @if (Model.PaymentOf(b) is { } pay)
+                            {
+                                var (payText, payCss) = CarRental.Web.Pages.Payment.IndexModel.Describe(pay.Status);
+                                <span class="status @payCss">@payText</span>
+                                @if (pay.RefundedAmount is not null)
+                                {
+                                    <br /><span class="muted">Tilbage: @Labels.Kr2(pay.RefundedAmount.Value)</span>
+                                }
+                            }
+                            else
+                            {
+                                <span class="muted">Ikke betalt</span>
+                            }
+                        </td>
                         <td class="actions">
                             <form method="post" asp-page-handler="Action" asp-route-view="@Model.Tab" asp-route-search="@Model.Search" asp-route-p="@Model.PageNumber" class="inline">
                                 <input type="hidden" name="bookingId" value="@b.Id" />

@@ -15,12 +15,14 @@ public interface ICarService
     Task<bool> RemoveCarAsync(int carId);
 
     // Bruges af Booking Service før reservation. Læser write-modellen (ikke read-modellen),
-    // fordi den skal være 100 % opdateret – read-modellen kan være et øjeblik bagud.
+    // fordi den skal være 100 % opdateret. Ledig = bilen er i drift og har ingen
+    // reservation, der overlapper perioden.
     Task<CarAvailabilityResponseDto> CheckAvailabilityAsync(CarAvailabilityRequestDto request);
 
     // Krav: først-til-mølle ved konkurrerende bookinger, aldrig double booking.
-    // Sætter status til Reserved atomisk, kun hvis den stadig er Available.
-    Task<bool> TryReserveAsync(int carId);
+    // Reserverer bilen i perioden, kun hvis ingen anden reservation overlapper (atomisk).
+    Task<bool> TryReserveAsync(int carId, DateTime startDate, DateTime endDate);
 
-    Task ReleaseAsync(int carId);
+    // Fjerner reservationen for perioden (annullering, fejlet betaling eller aflevering).
+    Task ReleaseAsync(int carId, DateTime startDate, DateTime endDate);
 }

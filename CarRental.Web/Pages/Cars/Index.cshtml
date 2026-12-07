@@ -3,6 +3,10 @@
 @{
     ViewData["Title"] = "Find bil";
     var canBook = !User.IsInRole("Admin") && !User.IsInRole("Employee");
+    var today = DateTime.Today.ToString("yyyy-MM-dd");
+    // Valgte datoer sendes med til booking-siden, så kunden ikke skal vælge dem igen.
+    var fromParam = Model.HasPeriod ? Model.From!.Value.ToString("yyyy-MM-dd") : null;
+    var toParam = Model.HasPeriod ? Model.To!.Value.ToString("yyyy-MM-dd") : null;
 }
 
 @* Søgning og AI-anbefaling går til Car Service via GraphQL (CarGraphQLClient). *@
@@ -19,11 +23,19 @@
         <p>Ledige biler lige nu – fx når en kunde i skranken spørger. Kunder booker selv online.</p>
     }
 
-    <form method="get" class="search-bar search-bar-4">
+    <form method="get" class="search-bar search-bar-6">
         <input type="hidden" asp-for="Sort" />
         <div class="search-field">
-            <label asp-for="Location">Afhentning</label>
+            <label asp-for="Location">Afhentningssted</label>
             <input asp-for="Location" placeholder="By, fx København" />
+        </div>
+        <div class="search-field">
+            <label asp-for="From">Afhentning dato</label>
+            <input asp-for="From" type="date" min="@today" />
+        </div>
+        <div class="search-field">
+            <label asp-for="To">Aflevering dato</label>
+            <input asp-for="To" type="date" min="@today" />
         </div>
         <div class="search-field">
             <label asp-for="Type">Biltype</label>
@@ -67,6 +79,10 @@
 {
     <div class="alert alert-error">@Model.Error</div>
 }
+@if (Model.DateError is not null)
+{
+    <div class="alert alert-error">@Model.DateError Viser alle biler i stedet.</div>
+}
 
 @if (Model.Recommendation is { } rec)
 {
@@ -81,7 +97,7 @@
     <div class="car-grid rec-grid">
         @foreach (var r in rec.Recommendations)
         {
-            <partial name="_CarCard" model="r.Car" view-data='new ViewDataDictionary(ViewData) { ["Reason"] = r.Reason, ["CanBook"] = canBook }' />
+            <partial name="_CarCard" model="r.Car" view-data='new ViewDataDictionary(ViewData) { ["Reason"] = r.Reason, ["CanBook"] = canBook, ["From"] = fromParam, ["To"] = toParam }' />
         }
     </div>
 }
@@ -89,7 +105,7 @@
 <div class="results-head results-head-bar">
     <div>
         <h2>Ledige biler</h2>
-        <span class="muted">@Model.Cars.Count @(Model.Cars.Count == 1 ? "bil" : "biler")</span>
+        <span class="muted">@Model.Cars.Count @(Model.Cars.Count == 1 ? "bil" : "biler")@(Model.HasPeriod ? $" ledige {Model.PeriodLabel}" : "")</span>
     </div>
 
     @* Sortering: GET-formular med de nuværende filtre som skjulte felter, sendes når man vælger. *@
@@ -98,6 +114,8 @@
         <input type="hidden" asp-for="Type" />
         <input type="hidden" asp-for="MaxPrice" />
         <input type="hidden" asp-for="MinPassengers" />
+        <input type="hidden" name="From" value="@fromParam" />
+        <input type="hidden" name="To" value="@toParam" />
         <label for="sort">Sortér</label>
         <select id="sort" name="Sort" onchange="this.form.submit()">
             @foreach (var (value, label) in CarRental.Web.Pages.Cars.IndexModel.SortOptions)
@@ -134,6 +152,6 @@
 <div class="car-grid">
     @foreach (var car in Model.Cars)
     {
-        <partial name="_CarCard" model="car" view-data='new ViewDataDictionary(ViewData) { ["CanBook"] = canBook }' />
+        <partial name="_CarCard" model="car" view-data='new ViewDataDictionary(ViewData) { ["CanBook"] = canBook, ["From"] = fromParam, ["To"] = toParam }' />
     }
 </div>

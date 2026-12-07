@@ -5,8 +5,8 @@ using Microsoft.EntityFrameworkCore;
 namespace CarRental.CarService.Data;
 
 // Testdata: flåden på den ene udlejningslokation (København), id 1-27, alle fem biltyper.
-// Id 1-10 er den oprindelige flåde. Status passer til bookingerne i Booking Service'
-// testdata (udlejet/reserveret). Id 11-27 er tilføjet: flere mærker og eksklusive biler (Audi, BMW, Mercedes, Porsche, Mustang).
+// Id 1-10 er den oprindelige flåde. Bilerne i Booking Service' aktive testbookinger
+// har en reservation for bookingens periode (se SeedReservationsAsync). Id 11-27 er tilføjet: flere mærker og eksklusive biler (Audi, BMW, Mercedes, Porsche, Mustang).
 public static class CarSeedData
 {
     private const string Location = "København";
@@ -18,22 +18,46 @@ public static class CarSeedData
         // IgnoreQueryFilters: også soft-deleted biler tæller, så et slettet id ikke genopstår.
         var existingIds = await db.Cars.IgnoreQueryFilters().Select(c => c.Id).ToListAsync();
         var missing = Fleet().Where(c => !existingIds.Contains(c.Id)).ToList();
-        if (missing.Count == 0)
+        if (missing.Count > 0)
+        {
+            db.Cars.AddRange(missing);
+            await db.SaveChangesAsync();
+            await db.ResetIdSequenceAsync("cars");
+        }
+
+        await SeedReservationsAsync(db);
+    }
+
+    // Reservationer for de aktive bookinger i Booking Service' testdata (bekræftet eller afhentet).
+    // Samme perioder som bookingerne, så bilerne ikke kan bookes igen i de perioder.
+    // Tilføjes kun, hvis der ingen reservationer er endnu.
+    private static async Task SeedReservationsAsync(CarDbContext db)
+    {
+        if (await db.CarReservations.AnyAsync())
             return;
 
-        db.Cars.AddRange(missing);
+        db.CarReservations.AddRange(
+            Reservation(carId: 3, new(2026, 11, 14, 10, 0, 0), new(2026, 11, 20, 10, 0, 0)),  // booking 5 (afhentet)
+            Reservation(carId: 4, new(2026, 11, 28, 12, 0, 0), new(2026, 12, 1, 12, 0, 0)), // booking 7 (bekræftet)
+            Reservation(carId: 5, new(2026, 12, 20, 9, 0, 0), new(2026, 12, 27, 9, 0, 0))); // booking 8 (bekræftet)
         await db.SaveChangesAsync();
-        await db.ResetIdSequenceAsync("cars");
     }
+
+    private static CarReservation Reservation(int carId, DateTime startUtc, DateTime endUtc) => new()
+    {
+        CarId = carId,
+        StartDate = DateTime.SpecifyKind(startUtc, DateTimeKind.Utc),
+        EndDate = DateTime.SpecifyKind(endUtc, DateTimeKind.Utc)
+    };
 
     private static IEnumerable<Car> Fleet() => new[]
     {
         // Oprindelig flåde
         Car(1, "Peugeot", "208", CarType.Economy, 5, 279m),
         Car(2, "Fiat", "500", CarType.Economy, 4, 249m),
-        Car(3, "Toyota", "Corolla", CarType.Compact, 5, 379m, CarAvailabilityStatus.RentedOut),  // booking 5 er afhentet
-        Car(4, "Hyundai", "i30", CarType.Compact, 5, 359m, CarAvailabilityStatus.Reserved),       // booking 7 er bekræftet
-        Car(5, "Audi", "Q5", CarType.SUV, 5, 749m, CarAvailabilityStatus.Reserved),               // booking 8 er bekræftet
+        Car(3, "Toyota", "Corolla", CarType.Compact, 5, 379m),  // reserveret i perioden for booking 5 (se Reservations)
+        Car(4, "Hyundai", "i30", CarType.Compact, 5, 359m),     // booking 7
+        Car(5, "Audi", "Q5", CarType.SUV, 5, 749m),             // booking 8
         Car(6, "Mercedes-Benz", "GLC", CarType.SUV, 5, 949m),
         Car(7, "BMW", "5 Series", CarType.Luxury, 5, 1099m),
         Car(8, "Polestar", "2", CarType.Luxury, 5, 949m, CarAvailabilityStatus.InMaintenance),    // på værksted

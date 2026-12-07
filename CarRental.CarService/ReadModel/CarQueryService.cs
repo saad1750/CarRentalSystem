@@ -10,7 +10,9 @@ public sealed record CarSearchCriteria(
     CarType? Type = null,
     decimal? MaxPricePerDay = null,
     int? MinPassengers = null,
-    bool OnlyAvailable = true);
+    bool OnlyAvailable = true,
+    DateTime? From = null,
+    DateTime? To = null);
 
 // CQRS query-side: læser KUN fra read-modellen og ændrer aldrig noget.
 public interface ICarQueryService
@@ -56,6 +58,15 @@ public class CarQueryService : ICarQueryService
 
         if (criteria.MinPassengers.HasValue)
             query = query.Where(l => l.PassengerCapacity >= criteria.MinPassengers.Value);
+
+        // Krav: søg på dato. Biler med en reservation, der overlapper perioden, er ikke ledige.
+        // Uden periode vises alle biler i drift (de kan stadig være booket på andre datoer).
+        if (criteria.From is { } fromDate && criteria.To is { } toDate && toDate > fromDate)
+        {
+            var from = Services.CarService.ToUtc(fromDate);
+            var to = Services.CarService.ToUtc(toDate);
+            query = query.Where(l => !db.CarReservations.Any(r => r.CarId == l.CarId && r.StartDate < to && r.EndDate > from));
+        }
 
         return await query.OrderBy(l => l.PricePerDay).ThenBy(l => l.CarId).ToListAsync(ct);
     }

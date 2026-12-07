@@ -26,12 +26,13 @@ public class CarGraphQLClient
         _http = http;
     }
 
+    // from/to (UTC): kun biler uden reservation i perioden. Uden datoer: alle biler i drift.
     public async Task<List<CarListingDto>> SearchAsync(string? location, string? type, decimal? maxPrice,
-        int? minPassengers, CancellationToken ct = default)
+        int? minPassengers, DateTime? from = null, DateTime? to = null, CancellationToken ct = default)
     {
         const string query = $$"""
-            query Cars($location: String, $type: CarType, $maxPrice: Decimal, $minPassengers: Int) {
-              cars(location: $location, type: $type, maxPricePerDay: $maxPrice, minPassengers: $minPassengers) {
+            query Cars($location: String, $type: CarType, $maxPrice: Decimal, $minPassengers: Int, $from: DateTime, $to: DateTime) {
+              cars(location: $location, type: $type, maxPricePerDay: $maxPrice, minPassengers: $minPassengers, from: $from, to: $to) {
                 {{CarFields}}
               }
             }
@@ -42,7 +43,9 @@ public class CarGraphQLClient
             location = string.IsNullOrWhiteSpace(location) ? null : location,
             type = string.IsNullOrWhiteSpace(type) ? null : type,
             maxPrice,
-            minPassengers
+            minPassengers,
+            from = from?.ToUniversalTime().ToString("o"),
+            to = to?.ToUniversalTime().ToString("o")
         }, ct);
 
         return data.GetProperty("cars").Deserialize<List<CarListingDto>>(Json) ?? new();

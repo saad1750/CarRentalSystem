@@ -592,7 +592,7 @@ public class FakeCarServiceClient : ICarServiceClient
             Id = carId, Make = "Toyota", Model = Model, Type = CarType.Compact, Location = "København"
         });
 
-    public Task<bool> TryReserveAsync(int carId)
+    public Task<bool> TryReserveAsync(int carId, DateTime start, DateTime end)
     {
         if (ReserveSucceeds) Reserved.Add(carId);
         return Task.FromResult(ReserveSucceeds);
@@ -601,7 +601,7 @@ public class FakeCarServiceClient : ICarServiceClient
     // Sæt til false for at simulere, at Car Service er nede.
     public bool ReleaseSucceeds { get; set; } = true;
 
-    public Task<bool> ReleaseAsync(int carId)
+    public Task<bool> ReleaseAsync(int carId, DateTime start, DateTime end)
     {
         if (ReleaseSucceeds) Released.Add(carId);
         return Task.FromResult(ReleaseSucceeds);

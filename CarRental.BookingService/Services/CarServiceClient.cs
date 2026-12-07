@@ -43,17 +43,17 @@ public class CarServiceClient : ICarServiceClient
         }
     }
 
-    public async Task<bool> TryReserveAsync(int carId)
+    public async Task<bool> TryReserveAsync(int carId, DateTime start, DateTime end)
     {
-        var response = await _httpClient.PostAsync($"api/car/{carId}/reserve", content: null);
+        var response = await _httpClient.PostAsJsonAsync($"api/car/{carId}/reserve", Period(start, end));
         return response.IsSuccessStatusCode;
     }
 
-    public async Task<bool> ReleaseAsync(int carId)
+    public async Task<bool> ReleaseAsync(int carId, DateTime start, DateTime end)
     {
         try
         {
-            var response = await _httpClient.PostAsync($"api/car/{carId}/release", content: null);
+            var response = await _httpClient.PostAsJsonAsync($"api/car/{carId}/release", Period(start, end));
             return response.IsSuccessStatusCode;
         }
         catch (HttpRequestException)
@@ -61,4 +61,11 @@ public class CarServiceClient : ICarServiceClient
             return false;
         }
     }
+
+    // Perioden sendes altid som UTC, så Car Service gemmer de samme tidspunkter som bookingen.
+    private static object Period(DateTime start, DateTime end) => new
+    {
+        startDate = DateTime.SpecifyKind(start, start.Kind == DateTimeKind.Unspecified ? DateTimeKind.Utc : start.Kind).ToUniversalTime(),
+        endDate = DateTime.SpecifyKind(end, end.Kind == DateTimeKind.Unspecified ? DateTimeKind.Utc : end.Kind).ToUniversalTime()
+    };
 }

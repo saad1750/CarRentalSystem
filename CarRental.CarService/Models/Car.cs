@@ -17,7 +17,8 @@ public class Car
     public decimal PricePerDay { get; set; }
     public string Location { get; set; } = string.Empty;
 
-    // Flippes atomisk af TryReserveAsync/ReleaseAsync.
+    // Driftsstatus, sat af admin (fx på værksted). Om bilen er ledig i en bestemt periode,
+    // afgøres af reservationerne (CarReservation), ikke af status.
     public CarAvailabilityStatus Status { get; set; } = CarAvailabilityStatus.Available;
 
     // Optimistic concurrency: PostgreSQL's systemkolonne "xmin" ændres ved hver

@@ -66,6 +66,18 @@ public class PaymentApiClient
         return await ReadAsync(response, ct);
     }
 
+    // Kun personale: seneste betaling for en side bookinger på én gang (til overblikket).
+    public async Task<Dictionary<int, PaymentInfo>> GetByBookingsAsync(IEnumerable<int> bookingIds, CancellationToken ct = default)
+    {
+        var ids = bookingIds.Distinct().ToList();
+        if (ids.Count == 0)
+            return new();
+
+        var query = string.Join('&', ids.Select(id => $"bookingId={id}"));
+        var payments = await _http.GetFromJsonAsync<List<PaymentInfo>>($"api/v1/payments?{query}", ct) ?? new();
+        return payments.ToDictionary(p => p.BookingId);
+    }
+
     private static async Task<PaymentCallResult> ReadAsync(HttpResponseMessage response, CancellationToken ct)
     {
         if (response.IsSuccessStatusCode)
