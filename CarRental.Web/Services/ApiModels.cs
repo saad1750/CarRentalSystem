@@ -19,6 +19,20 @@ public record CustomerInfo(
     int Id, string FullName, string Email, DateTime DateOfBirth, string DriversLicenceNumber,
     DateTime DriversLicenceExpiry, int Age, bool IsEligibleToRent);
 
+// Én side af en liste fra et API (bilsøgning via GraphQL carsPage, bookinghistorik via REST-headers).
+public record PagedList<T>(List<T> Items, int Page, int PageSize, int TotalCount, int TotalPages)
+{
+    public bool HasPreviousPage => Page > 1;
+    public bool HasNextPage => Page < TotalPages;
+    public static PagedList<T> Empty(int pageSize) => new(new List<T>(), 1, pageSize, 0, 0);
+
+    // Til side-navigationen (Pages/Shared/_Pager.cshtml).
+    public PagerInfo ToPager(string itemName) => new(Page, TotalPages, TotalCount, itemName);
+}
+
+// Det, side-navigationen skal bruge. ItemName er fx "biler" eller "bookinger".
+public record PagerInfo(int Page, int TotalPages, int TotalCount, string ItemName);
+
 // Resultat af et API-kald: enten en værdi, eller en fejl der kan vises til brugeren.
 public record ApiResult<T>(T? Value, string? Error)
 {

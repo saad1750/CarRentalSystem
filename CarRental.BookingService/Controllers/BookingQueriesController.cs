@@ -1,5 +1,6 @@
 using CarRental.BookingService.Auth;
 using CarRental.BookingService.Queries;
+using CarRental.Shared.DTOs;
 using CarRental.Shared.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -37,20 +38,33 @@ public class BookingQueriesController : ControllerBase
         return User.IsSelfOrStaff(booking.CustomerId) ? Ok(booking) : Forbid();
     }
 
-    // Krav: booking-historik.
+    // Krav: booking-historik, nyeste først, én side ad gangen (?page=1&pageSize=20, maks. 100).
+    // Body er et JSON-array (v1-kontrakten); antal og sider sendes som headers:
+    // X-Total-Count, X-Page, X-Page-Size, X-Total-Pages.
     [HttpGet("history/{customerId:int}")]
-    public async Task<ActionResult<List<BookingView>>> GetHistory(int customerId)
+    public async Task<ActionResult<IReadOnlyList<BookingView>>> GetHistory(
+        int customerId, [FromQuery] int? page, [FromQuery] int? pageSize)
     {
         if (!User.IsSelfOrStaff(customerId))
             return Forbid();
 
-        return Ok(await _queries.GetCustomerHistoryAsync(customerId));
+        var (p, size) = PagedResult<BookingView>.Normalize(page, pageSize);
+        return Paged(await _queries.GetCustomerHistoryAsync(customerId, p, size));
     }
 
     // Personale: oversigt over bookinger, fx alle ventende eller alle for én bil i en periode.
     // Eksempel: GET /api/v1/bookings?status=Pending&carId=2&page=1&pageSize=20
     [HttpGet]
     [Authorize(Roles = StaffRoles)]
-    public async Task<ActionResult<List<BookingView>>> Search([FromQuery] BookingFilter filter) =>
-        Ok(await _queries.SearchAsync(filter));
+    public async Task<ActionResult<IReadOnlyList<BookingView>>> Search([FromQuery] BookingFilter filter) =>
+        Paged(await _queries.SearchAsync(filter));
+
+    private ActionResult<IReadOnlyList<BookingView>> Paged(PagedResult<BookingView> result)
+    {
+        Response.Headers["X-Total-Count"] = result.TotalCount.ToString();
+        Response.Headers["X-Page"] = result.Page.ToString();
+        Response.Headers["X-Page-Size"] = result.PageSize.ToString();
+        Response.Headers["X-Total-Pages"] = result.TotalPages.ToString();
+        return Ok(result.Items);
+    }
 }

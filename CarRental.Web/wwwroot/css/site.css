@@ -200,3 +200,15 @@ h1, h2, h3 { font-weight: 800; letter-spacing: -.01em; }
 .select { width: 100%; padding: 10px 12px; font: inherit; border: 1px solid #cfcfcf; border-radius: var(--radius); background: #fff; }
 .danger { color: var(--danger); }
 .alert-info { background: #ececec; color: #3d3d3d; }
+
+/* ---------- Side-navigation (Pages/Shared/_Pager.cshtml) ---------- */
+.pager { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 22px 0 8px; }
+.btn-pager { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+.btn-pager:hover { border-color: var(--primary); text-decoration: none; }
+.btn-pager.disabled { color: var(--muted); cursor: default; pointer-events: none; opacity: .6; }
+.pager-number { min-width: 34px; padding: 5px 8px; text-align: center; border: 1px solid var(--border);
+    border-radius: var(--radius); background: var(--surface); color: var(--text); font-size: .9rem; }
+.pager-number:hover { border-color: var(--primary); text-decoration: none; }
+.pager-number.current { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 700; }
+.pager-gap { color: var(--muted); padding: 0 2px; }
+.pager-info { margin-left: auto; font-size: .9rem; }

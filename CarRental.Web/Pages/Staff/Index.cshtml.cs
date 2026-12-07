@@ -21,9 +21,13 @@ public class IndexModel : PageModel
     [BindProperty(SupportsGet = true)]
     public int? CustomerId { get; set; }
 
+    // Side i kundens bookinger (?p=2). Booking Service sender kun den viste side.
+    [BindProperty(SupportsGet = true, Name = "p")] public int PageNumber { get; set; } = 1;
+    public const int PageSize = 10;
+
     public List<CustomerInfo> Customers { get; private set; } = new();
     public CustomerInfo? Selected { get; private set; }
-    public List<BookingInfo> Bookings { get; private set; } = new();
+    public PagedList<BookingInfo> Bookings { get; private set; } = PagedList<BookingInfo>.Empty(PageSize);
     public string? Error { get; private set; }
 
     [TempData] public string? Message { get; set; }
@@ -41,8 +45,7 @@ public class IndexModel : PageModel
         Selected = Customers.FirstOrDefault(c => c.Id == CustomerId);
         try
         {
-            Bookings = (await _bookings.GetHistoryAsync(CustomerId.Value, ct))
-                .OrderByDescending(b => b.StartDate).ToList();
+            Bookings = await _bookings.GetHistoryAsync(CustomerId.Value, Math.Max(PageNumber, 1), PageSize, ct);
         }
         catch (HttpRequestException)
         {
@@ -67,6 +70,6 @@ public class IndexModel : PageModel
         else
             ActionError = result.Error;
 
-        return RedirectToPage(new { customerId = CustomerId });
+        return RedirectToPage(new { customerId = CustomerId, p = PageNumber });
     }
 }

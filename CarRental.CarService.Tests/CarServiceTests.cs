@@ -105,6 +105,63 @@ public class CarServiceTests
         Assert.That(result, Is.Empty);
     }
 
+    // ---------- Sidevisning ----------
+
+    [Test]
+    public async Task SearchPage_ReturnsOnePageAndTheTotal()
+    {
+        var cheap = await AddCarAsync(price: 300m);
+        var middle = await AddCarAsync(price: 400m);
+        var expensive = await AddCarAsync(price: 500m);
+
+        var first = await _queries.SearchPageAsync(new CarSearchCriteria(), page: 1, pageSize: 2);
+        var second = await _queries.SearchPageAsync(new CarSearchCriteria(), page: 2, pageSize: 2);
+
+        Assert.That(first.Items.Select(c => c.CarId), Is.EqualTo(new[] { cheap.Id, middle.Id })); // billigste først
+        Assert.That(second.Items.Select(c => c.CarId), Is.EqualTo(new[] { expensive.Id }));
+        Assert.That(first.TotalCount, Is.EqualTo(3));
+        Assert.That(first.TotalPages, Is.EqualTo(2));
+        Assert.That(first.HasNextPage, Is.True);
+        Assert.That(second.HasNextPage, Is.False);
+        Assert.That(second.HasPreviousPage, Is.True);
+    }
+
+    [Test]
+    public async Task SearchPage_CountsOnlyMatchingCars()
+    {
+        await AddCarAsync(CarType.SUV);
+        await AddCarAsync(CarType.SUV);
+        await AddCarAsync(CarType.Economy);
+
+        var result = await _queries.SearchPageAsync(new CarSearchCriteria(Type: CarType.SUV), page: 1, pageSize: 1);
+
+        Assert.That(result.Items, Has.Count.EqualTo(1));
+        Assert.That(result.TotalCount, Is.EqualTo(2));
+    }
+
+    [Test]
+    public async Task SearchPage_InvalidValues_AreCorrected()
+    {
+        await AddCarAsync();
+
+        var result = await _queries.SearchPageAsync(new CarSearchCriteria(), page: 0, pageSize: 1000);
+
+        Assert.That(result.Page, Is.EqualTo(1));
+        Assert.That(result.PageSize, Is.EqualTo(PagedResult<CarListing>.MaxPageSize));
+        Assert.That(result.Items, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task SearchPage_PageAfterTheLast_IsEmpty()
+    {
+        await AddCarAsync();
+
+        var result = await _queries.SearchPageAsync(new CarSearchCriteria(), page: 5, pageSize: 10);
+
+        Assert.That(result.Items, Is.Empty);
+        Assert.That(result.TotalCount, Is.EqualTo(1));
+    }
+
     // ---------- Tilgængelighed og reservation ----------
 
     [Test]

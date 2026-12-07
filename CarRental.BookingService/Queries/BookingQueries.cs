@@ -1,5 +1,6 @@
 using CarRental.BookingService.Data;
 using CarRental.BookingService.Models;
+using CarRental.Shared.DTOs;
 using Microsoft.EntityFrameworkCore;
 
 namespace CarRental.BookingService.Queries;
@@ -12,8 +13,6 @@ namespace CarRental.BookingService.Queries;
 //    kommandosiden skal ændres (se README, afsnittet CQRS).
 public class BookingQueries : IBookingQueries
 {
-    private const int MaxPageSize = 100;
-
     private readonly BookingDbContext _db;
 
     public BookingQueries(BookingDbContext db)
@@ -27,18 +26,18 @@ public class BookingQueries : IBookingQueries
         return booking is null ? null : BookingView.From(booking);
     }
 
-    public async Task<List<BookingView>> GetCustomerHistoryAsync(int customerId)
+    public Task<PagedResult<BookingView>> GetCustomerHistoryAsync(
+        int customerId, int page = 1, int pageSize = PagedResult<BookingView>.DefaultPageSize)
     {
-        var bookings = await _db.Bookings.AsNoTracking()
+        var query = _db.Bookings.AsNoTracking()
             .Where(b => b.CustomerId == customerId)
             .OrderByDescending(b => b.CreatedAt)
-            .ThenByDescending(b => b.Id)
-            .ToListAsync();
+            .ThenByDescending(b => b.Id);
 
-        return bookings.Select(BookingView.From).ToList();
+        return ToPageAsync(query, page, pageSize);
     }
 
-    public async Task<List<BookingView>> SearchAsync(BookingFilter filter)
+    public Task<PagedResult<BookingView>> SearchAsync(BookingFilter filter)
     {
         IQueryable<Booking> query = _db.Bookings.AsNoTracking();
 
@@ -53,16 +52,30 @@ public class BookingQueries : IBookingQueries
         if (filter.To is not null)
             query = query.Where(b => b.StartDate < filter.To);
 
-        var page = Math.Max(filter.Page, 1);
-        var pageSize = Math.Clamp(filter.PageSize, 1, MaxPageSize);
-
-        var bookings = await query
+        var ordered = query
             .OrderByDescending(b => b.StartDate)
-            .ThenBy(b => b.Id)
-            .Skip((page - 1) * pageSize)
+            .ThenBy(b => b.Id);
+
+        return ToPageAsync(ordered, filter.Page, filter.PageSize);
+    }
+
+    // Sidevisning i databasen: COUNT + LIMIT/OFFSET, så kun den viste side hentes.
+    private static async Task<PagedResult<BookingView>> ToPageAsync(IOrderedQueryable<Booking> query, int page, int pageSize)
+    {
+        (page, pageSize) = PagedResult<BookingView>.Normalize(page, pageSize);
+
+        var total = await query.CountAsync();
+        var bookings = await query
+            .Skip(PagedResult<BookingView>.Skip(page, pageSize))
             .Take(pageSize)
             .ToListAsync();
 
-        return bookings.Select(BookingView.From).ToList();
+        return new PagedResult<BookingView>
+        {
+            Items = bookings.Select(BookingView.From).ToList(),
+            Page = page,
+            PageSize = pageSize,
+            TotalCount = total
+        };
     }
 }

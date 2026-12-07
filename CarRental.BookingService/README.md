@@ -20,7 +20,7 @@ payment together.
 | POST | `/api/v1/bookings` | Logged in | Create a booking. Body: `{ customerId, carId, startDate, endDate }`. Optional header `Idempotency-Key` |
 | POST | `/api/v1/bookings/{bookingId}/cancel` | Logged in | Cancel a booking |
 | GET | `/api/v1/bookings/{bookingId}` | Logged in | One booking (own bookings only, staff: all) |
-| GET | `/api/v1/bookings/history/{customerId}` | Logged in | A customer's bookings, newest first |
+| GET | `/api/v1/bookings/history/{customerId}?page=&pageSize=` | Logged in | A customer's bookings, newest first, one page at a time (default 20, max 100) |
 | GET | `/api/v1/bookings?status=&customerId=&carId=&from=&to=&page=&pageSize=` | Admin, Employee | Overview with filters and pages (max 100 per page) |
 | POST | `/api/v1/bookings/{bookingId}/confirm` | Admin, Employee | Confirm manually (normally done by the saga) |
 | POST | `/api/v1/bookings/{bookingId}/pickup` | Admin, Employee | Register pickup |
@@ -34,6 +34,10 @@ admins and employees may act for any customer.
 
 Sending the same `POST` again with the same `Idempotency-Key` returns the same booking
 (header `Idempotent-Replayed: true`) instead of creating a new one.
+
+**Paging:** the history and the overview return one page at a time. The body is still a JSON
+array (the v1 contract), and the headers `X-Total-Count`, `X-Page`, `X-Page-Size` and
+`X-Total-Pages` tell how many bookings and pages there are in total.
 
 ## Events (RabbitMQ)
 

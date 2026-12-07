@@ -48,7 +48,7 @@
         else
         {
             <h2>Bookinger – @Model.Selected.FullName</h2>
-            @if (Model.Bookings.Count == 0)
+            @if (Model.Bookings.TotalCount == 0)
             {
                 <p class="muted">Kunden har ingen bookinger.</p>
             }
@@ -57,7 +57,7 @@
                 <table class="table">
                     <thead><tr><th>#</th><th>Bil</th><th>Periode</th><th>Status</th><th></th></tr></thead>
                     <tbody>
-                        @foreach (var b in Model.Bookings)
+                        @foreach (var b in Model.Bookings.Items)
                         {
                             var (text, css) = Labels.BookingStatus(b.Status);
                             <tr>
@@ -72,7 +72,7 @@
                                     }
                                 </td>
                                 <td class="actions">
-                                    <form method="post" asp-page-handler="Action" asp-route-customerId="@Model.CustomerId" class="inline">
+                                    <form method="post" asp-page-handler="Action" asp-route-customerId="@Model.CustomerId" asp-route-p="@Model.Bookings.Page" class="inline">
                                         <input type="hidden" name="bookingId" value="@b.Id" />
                                         @if (b.Status == BookingStatus.Pending)
                                         {
@@ -97,6 +97,8 @@
                         }
                     </tbody>
                 </table>
+
+                <partial name="_Pager" model='Model.Bookings.ToPager("bookinger")' />
             }
         }
     </div>

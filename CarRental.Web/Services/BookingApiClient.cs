@@ -78,10 +78,27 @@ public class BookingApiClient
     public Task<BookingCallResult> ReturnAsync(int bookingId, CancellationToken ct = default) =>
         PostActionAsync(bookingId, "return", ct);
 
-    public async Task<List<BookingInfo>> GetHistoryAsync(int customerId, CancellationToken ct = default)
+    // Én side af historikken, nyeste først. Antal og sider kommer som headers fra Booking Service.
+    public async Task<PagedList<BookingInfo>> GetHistoryAsync(int customerId, int page, int pageSize,
+        CancellationToken ct = default)
     {
-        return await _http.GetFromJsonAsync<List<BookingInfo>>($"api/v1/bookings/history/{customerId}", ct) ?? new();
+        using var response = await _http.GetAsync(
+            $"api/v1/bookings/history/{customerId}?page={page}&pageSize={pageSize}", ct);
+        response.EnsureSuccessStatusCode();
+
+        var items = await response.Content.ReadFromJsonAsync<List<BookingInfo>>(cancellationToken: ct) ?? new();
+        return new PagedList<BookingInfo>(
+            items,
+            Header(response, "X-Page") ?? page,
+            Header(response, "X-Page-Size") ?? pageSize,
+            Header(response, "X-Total-Count") ?? items.Count,
+            Header(response, "X-Total-Pages") ?? (items.Count > 0 ? 1 : 0));
     }
+
+    private static int? Header(HttpResponseMessage response, string name) =>
+        response.Headers.TryGetValues(name, out var values) && int.TryParse(values.FirstOrDefault(), out var value)
+            ? value
+            : null;
 
     private async Task<BookingCallResult> PostActionAsync(int bookingId, string action, CancellationToken ct)
     {

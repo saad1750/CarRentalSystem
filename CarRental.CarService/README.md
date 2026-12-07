@@ -14,7 +14,7 @@ Owns the car fleet: which cars exist, where they are, what they cost, and whethe
 
 | Method | Endpoint | Access | Description |
 |---|---|---|---|
-| GET | `/api/v1/cars/search?location=&type=&startDate=&endDate=` | Anonymous | Search for available cars |
+| GET | `/api/v1/cars/search?location=&type=&startDate=&endDate=&page=&pageSize=` | Anonymous | Search for available cars, one page at a time (default 20, max 100). The body is a JSON array; the headers `X-Total-Count`, `X-Page`, `X-Page-Size` and `X-Total-Pages` tell how many there are in total |
 | GET | `/api/v1/cars/recommendations?passengers=&maxPrice=` | Anonymous | Cars with enough seats under the price, cheapest first |
 | POST | `/api/v1/cars/availability` | Service-to-service | Is the car free in the period, and what does it cost |
 | POST | `/api/v1/cars/{carId}/reserve` | Service-to-service | Reserve the car. `409 Conflict` if someone else got it first |
@@ -97,7 +97,7 @@ customers can reserve the same car at the same time.
 
 - **CQRS**: ændringer (opret/ret/slet/reservér/frigiv) går via REST og skriver til `cars`. Søgning læser fra den flade, indekserede read-model `car_listings`, som `CarListingProjector` opdaterer efter hver ændring (idempotent upsert) og genopbygger ved opstart. Søgetrafikken (langt den største) rammer altså en simpel tabel, og forretningsreglerne for reservation ligger kun på write-siden. `availability` læser bevidst write-modellen, fordi den skal være helt opdateret.
 - **Tombstone**: `DELETE` sætter `IsDeleted`/`DeletedAt` i stedet for at slette rækken, så gamle bookinger stadig peger på en gyldig bil. Et globalt EF Core query filter skjuler slettede biler. `GET /api/v1/cars/deleted` (Admin) viser dem.
-- **GraphQL** (`/graphql`, åben): `cars(location, type, maxPricePerDay, minPassengers, onlyAvailable)`, `carById(carId)` og `recommendCars(passengers, maxPricePerDay, wishes)`. Frontenden (`CarRental.Web/Pages/Cars`) bruger GraphQL, booking og betaling bruger REST.
+- **GraphQL** (`/graphql`, åben): `carsPage(location, type, maxPricePerDay, minPassengers, onlyAvailable, page, pageSize)` med sidevisning (`items`, `totalCount`, `totalPages`, `hasNextPage`, standard 12 pr. side, maks. 100), `carById(carId)` og `recommendCars(passengers, maxPricePerDay, wishes)`. Det gamle felt `cars` uden sidevisning er markeret `@deprecated`. Frontenden (`CarRental.Web/Pages/Cars`) bruger GraphQL, booking og betaling bruger REST.
 - **AI (Ollama)**: kandidater forfiltreres i read-modellen (ledig, nok pladser, under maks-pris), sprogmodellen rangerer dem med en begrundelse, og svaret valideres mod kandidaternes id'er (beskytter mod hallucinationer og prompt injection). Er Ollama nede, langsom (`Ollama:TimeoutSeconds`) eller svarer forkert, returneres de billigste passende biler med `source: "Fallback"`.
 
 ```graphql

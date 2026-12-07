@@ -1,5 +1,6 @@
 using CarRental.CarService.Data;
 using CarRental.CarService.Models;
+using CarRental.Shared.DTOs;
 using CarRental.Shared.Enums;
 using Microsoft.EntityFrameworkCore;
 
@@ -15,7 +16,11 @@ public sealed record CarSearchCriteria(
 // CQRS query-side: læser KUN fra read-modellen og ændrer aldrig noget.
 public interface ICarQueryService
 {
+    // Alle matchende biler. Bruges internt (AI-anbefalinger) og af det forældede GraphQL-felt "cars".
     Task<List<CarListing>> SearchAsync(CarSearchCriteria criteria, CancellationToken ct = default);
+
+    // Én side af søgningen, med det samlede antal. Bruges af REST-søgningen og GraphQL "carsPage".
+    Task<PagedResult<CarListing>> SearchPageAsync(CarSearchCriteria criteria, int page, int pageSize, CancellationToken ct = default);
     Task<CarListing?> GetByIdAsync(int carId, CancellationToken ct = default);
 
     // Admin: biler der er soft-deleted (tombstones). Ligger ikke i read-modellen,
@@ -37,8 +42,33 @@ public class CarQueryService : ICarQueryService
     public async Task<List<CarListing>> SearchAsync(CarSearchCriteria criteria, CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        var query = db.CarListings.AsNoTracking();
+        return await Filter(db.CarListings.AsNoTracking(), criteria)
+            .OrderBy(l => l.PricePerDay).ThenBy(l => l.CarId)
+            .ToListAsync(ct);
+    }
 
+    // Sidevisning i databasen (COUNT + LIMIT/OFFSET), så kun den viste side hentes.
+    // Fast sortering (pris, derefter id), så siderne ikke overlapper.
+    public async Task<PagedResult<CarListing>> SearchPageAsync(
+        CarSearchCriteria criteria, int page, int pageSize, CancellationToken ct = default)
+    {
+        (page, pageSize) = PagedResult<CarListing>.Normalize(page, pageSize);
+
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var query = Filter(db.CarListings.AsNoTracking(), criteria);
+
+        var total = await query.CountAsync(ct);
+        var items = await query
+            .OrderBy(l => l.PricePerDay).ThenBy(l => l.CarId)
+            .Skip(PagedResult<CarListing>.Skip(page, pageSize))
+            .Take(pageSize)
+            .ToListAsync(ct);
+
+        return new PagedResult<CarListing> { Items = items, Page = page, PageSize = pageSize, TotalCount = total };
+    }
+
+    private static IQueryable<CarListing> Filter(IQueryable<CarListing> query, CarSearchCriteria criteria)
+    {
         if (criteria.OnlyAvailable)
             query = query.Where(l => l.IsAvailable);
 
@@ -57,7 +87,7 @@ public class CarQueryService : ICarQueryService
         if (criteria.MinPassengers.HasValue)
             query = query.Where(l => l.PassengerCapacity >= criteria.MinPassengers.Value);
 
-        return await query.OrderBy(l => l.PricePerDay).ThenBy(l => l.CarId).ToListAsync(ct);
+        return query;
     }
 
     public async Task<CarListing?> GetByIdAsync(int carId, CancellationToken ct = default)

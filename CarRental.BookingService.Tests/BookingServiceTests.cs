@@ -84,7 +84,7 @@ public class BookingServiceTests
         _cars.PricePerDay = 999m;
         _cars.Model = "Corolla Touring";
 
-        var stored = (await _queries.GetCustomerHistoryAsync(CustomerId)).Single(b => b.Id == created.Booking!.Id);
+        var stored = (await _queries.GetCustomerHistoryAsync(CustomerId)).Items.Single(b => b.Id == created.Booking!.Id);
         Assert.That(stored.PricePerDay, Is.EqualTo(400m));
         Assert.That(stored.TotalPrice, Is.EqualTo(1200m));
         Assert.That(stored.CarModel, Is.EqualTo("Corolla"));
@@ -117,7 +117,7 @@ public class BookingServiceTests
         Assert.That(second.IsReplay, Is.True);
         Assert.That(second.Booking!.Id, Is.EqualTo(first.Booking!.Id));
         Assert.That(_cars.Reserved, Has.Count.EqualTo(1));
-        Assert.That(await _queries.GetCustomerHistoryAsync(CustomerId), Has.Count.EqualTo(1));
+        Assert.That((await _queries.GetCustomerHistoryAsync(CustomerId)).Items, Has.Count.EqualTo(1));
     }
 
     [Test]
@@ -626,7 +626,7 @@ public class BookingServiceTests
 
         var history = await _queries.GetCustomerHistoryAsync(CustomerId);
 
-        Assert.That(history.Select(b => b.Id), Is.EqualTo(new[] { second.Id, first.Id }));
+        Assert.That(history.Items.Select(b => b.Id), Is.EqualTo(new[] { second.Id, first.Id }));
     }
 
     [Test]
@@ -639,8 +639,8 @@ public class BookingServiceTests
         var pendingOnly = await _queries.SearchAsync(new BookingFilter(Status: BookingStatus.Pending));
         var carTwo = await _queries.SearchAsync(new BookingFilter(CarId: 2));
 
-        Assert.That(pendingOnly.Select(b => b.Id), Is.EqualTo(new[] { pending.Id }));
-        Assert.That(carTwo.Select(b => b.Id), Is.EqualTo(new[] { confirmed.Id }));
+        Assert.That(pendingOnly.Items.Select(b => b.Id), Is.EqualTo(new[] { pending.Id }));
+        Assert.That(carTwo.Items.Select(b => b.Id), Is.EqualTo(new[] { confirmed.Id }));
     }
 
     [Test]
@@ -653,9 +653,39 @@ public class BookingServiceTests
         var pageOne = await _queries.SearchAsync(new BookingFilter(PageSize: 1));
         var pageTwo = await _queries.SearchAsync(new BookingFilter(Page: 2, PageSize: 1));
 
-        Assert.That(inPeriod.Select(b => b.Id), Is.EqualTo(new[] { late.Id }));
-        Assert.That(pageOne.Single().Id, Is.EqualTo(late.Id));   // nyeste start først
-        Assert.That(pageTwo.Single().Id, Is.EqualTo(early.Id));
+        Assert.That(inPeriod.Items.Select(b => b.Id), Is.EqualTo(new[] { late.Id }));
+        Assert.That(pageOne.Items.Single().Id, Is.EqualTo(late.Id));   // nyeste start først
+        Assert.That(pageTwo.Items.Single().Id, Is.EqualTo(early.Id));
+    }
+
+    [Test]
+    public async Task Queries_History_IsPaged()
+    {
+        var first = await NewBookingAsync(carId: 1);
+        var second = await NewBookingAsync(carId: 2);
+        var third = await NewBookingAsync(carId: 3);
+
+        var pageOne = await _queries.GetCustomerHistoryAsync(CustomerId, page: 1, pageSize: 2);
+        var pageTwo = await _queries.GetCustomerHistoryAsync(CustomerId, page: 2, pageSize: 2);
+
+        Assert.That(pageOne.Items.Select(b => b.Id), Is.EqualTo(new[] { third.Id, second.Id })); // nyeste først
+        Assert.That(pageTwo.Items.Select(b => b.Id), Is.EqualTo(new[] { first.Id }));
+        Assert.That(pageOne.TotalCount, Is.EqualTo(3));
+        Assert.That(pageOne.TotalPages, Is.EqualTo(2));
+        Assert.That(pageOne.HasNextPage, Is.True);
+        Assert.That(pageTwo.HasNextPage, Is.False);
+    }
+
+    [Test]
+    public async Task Queries_History_InvalidPageValuesAreCorrected()
+    {
+        await NewBookingAsync();
+
+        var result = await _queries.GetCustomerHistoryAsync(CustomerId, page: -3, pageSize: 5000);
+
+        Assert.That(result.Page, Is.EqualTo(1));
+        Assert.That(result.PageSize, Is.EqualTo(100));
+        Assert.That(result.Items, Has.Count.EqualTo(1));
     }
 }
 
