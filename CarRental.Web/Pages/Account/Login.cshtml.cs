@@ -80,6 +80,9 @@ public class LoginModel : PageModel
             AuthApiClient.CreatePrincipal(result),
             new AuthenticationProperties { ExpiresUtc = result.ExpiresAt });
 
+        if (!result.User.ProfileComplete)
+            return LocalRedirect(AuthApiClient.CompleteProfileUrl);
+
         return LocalRedirect(SafeReturnUrl());
     }
 

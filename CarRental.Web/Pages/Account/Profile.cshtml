@@ -6,36 +6,85 @@
 }
 
 <section class="hero">
-    <h1>Min profil</h1>
+    <h1>@(Model.NeedsProfile ? "Udfyld din profil" : "Min profil")</h1>
+    @if (Model.NeedsProfile)
+    {
+        <p class="muted">Før du kan booke, skal vi kende din fødselsdato og dit kørekort. Du skal være mindst 21 år og have et gyldigt kørekort.</p>
+    }
 </section>
 
+@if (Model.Message is not null)
+{
+    <div class="alert alert-success">@Model.Message</div>
+}
 @if (Model.Error is not null)
 {
     <div class="alert alert-error">@Model.Error</div>
 }
 
-<div class="card">
-    <dl class="receipt">
-        <dt>Navn</dt><dd>@User.Identity?.Name</dd>
-        <dt>Email</dt><dd>@User.FindFirst(ClaimTypes.Email)?.Value</dd>
-        <dt>Rolle</dt><dd><span class="role-badge">@Model.Role</span></dd>
+<div class="staff-grid">
+    <div class="card">
+        <h2>Oplysninger</h2>
+        <dl class="receipt">
+            <dt>Navn</dt><dd>@User.Identity?.Name</dd>
+            <dt>Email</dt><dd>@User.FindFirst(ClaimTypes.Email)?.Value</dd>
+            <dt>Rolle</dt><dd><span class="role-badge">@Model.Role</span></dd>
 
-        @if (Model.Customer is { } c)
-        {
-            <dt>Fødselsdato</dt><dd>@c.DateOfBirth.ToString("dd-MM-yyyy") (@c.Age år)</dd>
-            <dt>Kørekort</dt><dd>@c.DriversLicenceNumber</dd>
-            <dt>Kørekort udløber</dt><dd>@c.DriversLicenceExpiry.ToString("dd-MM-yyyy")</dd>
-            <dt>Må leje bil</dt>
-            <dd>
-                @if (c.IsEligibleToRent)
+            @if (Model.Customer is { } c)
+            {
+                @if (c.ProfileComplete)
                 {
-                    <span class="status status-ok">Ja</span>
+                    <dt>Fødselsdato</dt><dd>@c.DateOfBirth.ToString("dd-MM-yyyy") (@c.Age år)</dd>
+                    <dt>Kørekort</dt><dd>@c.DriversLicenceNumber</dd>
+                    <dt>Kørekort udløber</dt><dd>@c.DriversLicenceExpiry.ToString("dd-MM-yyyy")</dd>
                 }
                 else
                 {
-                    <span class="status status-error">Nej – kræver 21+ år og gyldigt kørekort</span>
+                    <dt>Fødselsdato og kørekort</dt><dd><span class="status status-pending">Mangler</span></dd>
                 }
-            </dd>
-        }
-    </dl>
+                <dt>Må leje bil</dt>
+                <dd>
+                    @if (c.IsEligibleToRent)
+                    {
+                        <span class="status status-ok">Ja</span>
+                    }
+                    else
+                    {
+                        <span class="status status-error">Nej – kræver 21+ år og gyldigt kørekort</span>
+                    }
+                </dd>
+            }
+        </dl>
+    </div>
+
+    @if (Model.Customer is not null)
+    {
+        <form method="post" class="card" novalidate>
+            <h2>@(Model.NeedsProfile ? "Udfyld profil" : "Ret profil")</h2>
+            <input type="hidden" asp-for="Complete" />
+
+            <div class="field">
+                <label asp-for="Input.FullName">Navn</label>
+                <input asp-for="Input.FullName" autocomplete="name" />
+                <span asp-validation-for="Input.FullName" class="field-error"></span>
+            </div>
+            <div class="field">
+                <label asp-for="Input.DateOfBirth">Fødselsdato</label>
+                <input asp-for="Input.DateOfBirth" type="date" autocomplete="bday" />
+                <span asp-validation-for="Input.DateOfBirth" class="field-error"></span>
+            </div>
+            <div class="field">
+                <label asp-for="Input.DriversLicenceNumber">Kørekortnummer</label>
+                <input asp-for="Input.DriversLicenceNumber" />
+                <span asp-validation-for="Input.DriversLicenceNumber" class="field-error"></span>
+            </div>
+            <div class="field">
+                <label asp-for="Input.DriversLicenceExpiry">Kørekort udløber</label>
+                <input asp-for="Input.DriversLicenceExpiry" type="date" />
+                <span asp-validation-for="Input.DriversLicenceExpiry" class="field-error"></span>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-block">Gem profil</button>
+        </form>
+    }
 </div>

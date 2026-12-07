@@ -25,11 +25,15 @@
                 }
                 @if (User.IsInRole("Admin") || User.IsInRole("Employee"))
                 {
-                    <li><a asp-page="/Staff/Index">Personale</a></li>
+                    <li><a asp-page="/Customers/Index">Kunder</a></li>
+                }
+                @if (User.IsInRole("Admin") || User.IsInRole("Employee"))
+                {
+                    <li><a asp-page="/Admin/Cars/Index">Flåde</a></li>
                 }
                 @if (User.IsInRole("Admin"))
                 {
-                    <li><a asp-page="/Admin/Cars/Index">Flåde</a></li>
+                    <li><a asp-page="/Admin/Users/Index">Brugere</a></li>
                 }
             </ul>
 
@@ -52,6 +56,14 @@
     </header>
 
     <main class="container main">
+        @if (CarRental.Web.Services.AuthApiClient.NeedsProfile(User)
+             && Context.Request.Path != "/Account/Profile")
+        {
+            <div class="alert alert-info">
+                Udfyld din fødselsdato og dit kørekort, før du kan booke.
+                <a asp-page="/Account/Profile" asp-route-complete="true">Udfyld profil</a>
+            </div>
+        }
         @RenderBody()
     </main>
 
