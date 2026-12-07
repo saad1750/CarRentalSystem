@@ -17,7 +17,7 @@ public static class BookingSeedData
         db.Bookings.AddRange(
             // Afsluttede lejeperioder
             Booking(1, customer: 1, car: 1, new(2026, 9, 5, 10, 0, 0), new(2026, 9, 8, 10, 0, 0), 279m, BookingStatus.Completed, Utc(2026, 8, 20, 12, 0)),   // 3 dage =   837
-            Booking(2, customer: 2, car: 6, new(2026, 9, 12, 9, 0, 0), new(2026, 9, 19, 9, 0, 0), 649m, BookingStatus.Completed, Utc(2026, 8, 28, 15, 30)),  // 7 dage = 4.543
+            Booking(2, customer: 2, car: 6, new(2026, 9, 12, 9, 0, 0), new(2026, 9, 19, 9, 0, 0), 949m, BookingStatus.Completed, Utc(2026, 8, 28, 15, 30)),  // 7 dage = 6.643
             Booking(3, customer: 3, car: 9, new(2026, 10, 2, 8, 0, 0), new(2026, 10, 4, 8, 0, 0), 849m, BookingStatus.Completed, Utc(2026, 9, 25, 9, 45)),   // 2 dage = 1.698
             // Annulleret mere end 48 timer før: gratis
             Booking(4, customer: 7, car: 7, new(2026, 11, 5, 10, 0, 0), new(2026, 11, 7, 10, 0, 0), 1099m, BookingStatus.CancelledFree, Utc(2026, 10, 15, 11, 0),
@@ -33,8 +33,8 @@ public static class BookingSeedData
             // Betalingen fejlede: bookingen er annulleret og bilen frigivet
             Booking(9, customer: 1, car: 2, new(2026, 12, 5, 10, 0, 0), new(2026, 12, 6, 10, 0, 0), 249m, BookingStatus.Failed, Utc(2026, 11, 15, 10, 0),
                 cancelledAt: Utc(2026, 11, 15, 10, 0)),                                                                                                        // 1 dag  =   249
-            Booking(10, customer: 3, car: 6, new(2026, 12, 10, 10, 0, 0), new(2026, 12, 13, 10, 0, 0), 649m, BookingStatus.Failed, Utc(2026, 11, 15, 13, 20),
-                cancelledAt: Utc(2026, 11, 15, 13, 20)));                                                                                                      // 3 dage = 1.947
+            Booking(10, customer: 3, car: 6, new(2026, 12, 10, 10, 0, 0), new(2026, 12, 13, 10, 0, 0), 949m, BookingStatus.Failed, Utc(2026, 11, 15, 13, 20),
+                cancelledAt: Utc(2026, 11, 15, 13, 20)));                                                                                                      // 3 dage = 2.847
 
         await db.SaveChangesAsync();
         await db.ResetIdSequenceAsync("bookings");
@@ -49,7 +49,7 @@ public static class BookingSeedData
         [3] = ("Toyota", "Corolla", CarType.Compact),
         [4] = ("Hyundai", "i30", CarType.Compact),
         [5] = ("Audi", "Q5", CarType.SUV),
-        [6] = ("Toyota", "RAV4 Hybrid", CarType.SUV),
+        [6] = ("Mercedes-Benz", "GLC", CarType.SUV),
         [7] = ("BMW", "5 Series", CarType.Luxury),
         [8] = ("Polestar", "2", CarType.Luxury),
         [9] = ("Mercedes-Benz", "Vito Tourer", CarType.Van),

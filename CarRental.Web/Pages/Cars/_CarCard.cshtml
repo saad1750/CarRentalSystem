@@ -4,24 +4,29 @@
     var reason = ViewData["Reason"] as string;
     var canBook = ViewData["CanBook"] as bool? ?? true;
     var type = Labels.ParseCarType(Model.Type);
+    var badge = Labels.CarBadge(Model.DisplayName, type, Model.PricePerDay);
 }
-<div class="car-card">
+<article class="car-card">
     <div class="car-card-top">
         <h3>@Model.DisplayName</h3>
-        <p class="muted">eller lignende · @Labels.CarType(type)</p>
+        <p class="muted">@Labels.CarType(type)</p>
     </div>
     <div class="car-img">
         <img src="@Labels.CarPhoto(Model.DisplayName)" onerror="carImgFallback(this)"
              data-fallback="@Labels.CarFallbacks(type)" alt="@Model.DisplayName" loading="lazy" />
+        @if (badge is not null)
+        {
+            <span class="car-badge">@badge</span>
+        }
     </div>
     @if (reason is not null)
     {
-        <p class="car-reason">✨ @reason</p>
+        <p class="car-reason">@Icons.Sparkle <span>@reason</span></p>
     }
     <ul class="car-specs">
-        <li>👥 @Model.PassengerCapacity</li>
-        <li>📍 @Model.Location</li>
-        <li>✔ Fri afbestilling 48 t</li>
+        <li title="Antal pladser">@Icons.Users @Model.PassengerCapacity pladser</li>
+        <li title="Afhentning">@Icons.Pin @Model.Location</li>
+        <li title="Afbestilling">@Icons.Shield Fri afbestilling 48 t</li>
     </ul>
     <div class="car-footer">
         <div>
@@ -30,7 +35,7 @@
         </div>
         @if (canBook)
         {
-            <a class="btn btn-primary" asp-page="/Bookings/Create" asp-route-carId="@Model.CarId">Vælg</a>
+            <a class="btn btn-primary" asp-page="/Bookings/Create" asp-route-carId="@Model.CarId" aria-label="Book @Model.DisplayName">Book</a>
         }
     </div>
-</div>
+</article>

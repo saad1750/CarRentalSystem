@@ -31,14 +31,17 @@ public class IndexModel : PageModel
     {
         var result = await _bookings.CancelAsync(bookingId, ct);
         if (result.Booking is null)
+        {
             Error = result.Error;
-        else
-            Message = result.Booking.CancellationFee is > 0
-                ? $"Booking {bookingId} er annulleret med et gebyr på {Labels.Kr2(result.Booking.CancellationFee.Value)}. Resten refunderes."
-                : $"Booking {bookingId} er annulleret. Er den betalt, refunderes beløbet automatisk.";
+            await LoadAsync(ct);
+            return Page();
+        }
 
-        await LoadAsync(ct);
-        return Page();
+        // Post/Redirect/Get: beskeden vises som en "toast" efter redirect (se Shared/_Toast.cshtml).
+        TempData["Toast"] = result.Booking.CancellationFee is > 0
+            ? $"Booking {bookingId} er annulleret med et gebyr på {Labels.Kr2(result.Booking.CancellationFee.Value)}. Resten refunderes."
+            : $"Booking {bookingId} er annulleret. Er den betalt, refunderes beløbet automatisk.";
+        return RedirectToPage();
     }
 
     private async Task LoadAsync(CancellationToken ct)

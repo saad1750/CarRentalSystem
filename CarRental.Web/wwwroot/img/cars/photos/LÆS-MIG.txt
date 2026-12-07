@@ -5,14 +5,32 @@ Læg rigtige bilfotos her som .jpg. Filnavnet er mærke + model med små bogstav
   toyota-corolla.jpg
   hyundai-i30.jpg
   audi-q5.jpg
-  toyota-rav4-hybrid.jpg
+  mercedes-benz-glc.jpg
   bmw-5-series.jpg
   polestar-2.jpg
   mercedes-benz-vito-tourer.jpg
   volkswagen-caravelle.jpg
+  kia-picanto.jpg
+  volkswagen-polo.jpg
+  audi-a3-sportback.jpg
+  bmw-1-series.jpg
+  mercedes-benz-a-class.jpg
+  mercedes-benz-gle.jpg
+  bmw-x5.jpg
+  audi-q7.jpg
+  porsche-cayenne.jpg
+  mercedes-amg-g-63.jpg
+  ford-mustang-gt.jpg
+  mercedes-benz-s-class.jpg
+  bmw-m4-competition.jpg
+  audi-rs6-avant.jpg
+  porsche-taycan.jpg
+  porsche-911-carrera.jpg
+  mercedes-benz-v-class.jpg
 
-Findes et foto ikke, bruges et fællesfoto for biltypen, hvis det findes:
-  type-economy.jpg, type-compact.jpg, type-suv.jpg, type-luxury.jpg, type-van.jpg
-Ellers vises tegningen for biltypen (../economy.svg osv.).
+Findes et foto ikke, vises en neutral guld-silhuet for biltypen (../silhouette-economy.svg osv.).
+Fællesfotos (type-*.jpg) bruges ikke længere: et foto af en bestemt model under et andet navn snyder kunden.
 Brug kun billeder, I må bruge – fx fra Unsplash eller Pexels (gratis licens) – og skriv kilden i rapporten.
-Liggende format (ca. 16:9 eller 3:2) med bilen set fra siden ser bedst ud.
+Liggende format 2:1 (fx 1200 x 600 px) med bilen set fra siden ser bedst ud.
+Komprimér billederne (fx på squoosh.app) til under ca. 200 KB, så siden loader hurtigt.
+Biler med eget foto vises først i karrusellen på forsiden.

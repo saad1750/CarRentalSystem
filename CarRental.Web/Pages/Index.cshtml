@@ -1,67 +1,191 @@
 @page
 @model IndexModel
+@using CarRental.Web.Services
 @{
     ViewData["Title"] = "Forside";
+    ViewData["FullWidth"] = true;
 }
 
-<section class="hero hero-banner">
-    <div>
-        <h1>Lej en bil – nemt og hurtigt</h1>
-        <p>Find en ledig bil, book den og betal online. Gratis afbestilling op til 48 timer før.</p>
-        <a class="btn btn-primary" asp-page="/Cars/Index">Find bil</a>
+@* ---------- Banner ---------- *@
+<section class="hero-full">
+    <div class="hero-overlay">
+        <p class="eyebrow">@SiteInfo.Tagline</p>
+        <h1 class="hero-title">@SiteInfo.Name</h1>
+        <p class="hero-sub">Biler til hverdag, ferie og forretning</p>
+        <p class="hero-slogan">@SiteInfo.Slogan</p>
+        <div class="hero-buttons">
+            <a class="btn btn-gold btn-lg" asp-page="/Cars/Index">Book bil nu</a>
+            <a class="btn btn-outline-gold btn-lg" asp-page="/Passion">Vores passion</a>
+        </div>
     </div>
-    <img src="/img/cars/photos/bmw-5-series.jpg" onerror="this.onerror=null;this.src='/img/cars/luxury.svg'" alt="" class="hero-img" />
 </section>
 
-@if (User.Identity?.IsAuthenticated == true)
-{
-    <div class="card">
-        <h2>Hej, @User.Identity.Name</h2>
-        <p>Du er logget ind som <strong>@Model.Role</strong>.</p>
+@* ---------- Vores passion ---------- *@
+<section class="section">
+    <div class="section-inner split">
+        <div>
+            <h2 class="section-title left">Vores passion</h2>
+            <span class="gold-line left"></span>
+            <p class="lead">
+                Hos @SiteInfo.Name handler det ikke bare om at udleje biler. Det handler om, at du kommer
+                trygt og nemt afsted – til arbejde, på ferie eller på weekendtur. Vi holder vores biler
+                i topstand, gør det let at booke online og står klar, når du henter bilen.
+            </p>
+            <a class="link-gold" asp-page="/Passion">Læs om vores passion →</a>
+        </div>
+        <div class="split-img">
+            <img src="/img/cars/photos/bmw-5-series.jpg" onerror="this.onerror=null;this.src='/img/cars/luxury.svg'"
+                 alt="Bil fra vores flåde" />
+        </div>
     </div>
+</section>
+
+@* ---------- Service ud over forventning ---------- *@
+<section class="section section-dark">
+    <div class="section-inner">
+        <h2 class="section-title">Service ud over forventning</h2>
+        <span class="gold-line"></span>
+        <p class="section-intro">
+            Fra du finder bilen online, til du afleverer nøglerne igen – vi gør det enkelt.
+        </p>
+
+        <div class="service-grid">
+            <div class="service-card">
+                <svg viewBox="0 0 64 64" aria-hidden="true">
+                    <rect x="10" y="14" width="44" height="40" rx="4" />
+                    <path d="M10 26h44M22 8v12M42 8v12" />
+                    <path d="M23 40l6 6 12-13" />
+                </svg>
+                <h3>Fri afbestilling</h3>
+                <p>Afbestil gratis op til 48 timer før afhentning. Pengene sendes automatisk retur.</p>
+            </div>
+
+            <div class="service-card">
+                <svg viewBox="0 0 64 64" aria-hidden="true">
+                    <path d="M32 8l4 12 12 4-12 4-4 12-4-12-12-4 12-4z" />
+                    <path d="M50 38l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" />
+                    <path d="M14 42l1.5 4.5 4.5 1.5-4.5 1.5L14 54l-1.5-4.5L8 48l4.5-1.5z" />
+                </svg>
+                <h3>AI-anbefaling</h3>
+                <p>Fortæl os om turen med dine egne ord, og vores AI finder de biler, der passer bedst.</p>
+            </div>
+
+            <div class="service-card">
+                <svg viewBox="0 0 64 64" aria-hidden="true">
+                    <path d="M32 6l20 8v14c0 14-9 24-20 30C21 52 12 42 12 28V14z" />
+                    <path d="M23 32l6 6 12-13" />
+                </svg>
+                <h3>Sikker betaling</h3>
+                <p>Betal online med det samme. Du bliver aldrig trukket to gange for den samme booking.</p>
+            </div>
+
+            <div class="service-card">
+                <svg viewBox="0 0 64 64" aria-hidden="true">
+                    <path d="M8 40v-8l6-12c1-2 3-3 5-3h26c2 0 4 1 5 3l6 12v8z" />
+                    <path d="M14 32h36" />
+                    <circle cx="19" cy="44" r="5" />
+                    <circle cx="45" cy="44" r="5" />
+                </svg>
+                <h3>Bred flåde</h3>
+                <p>Fra små bybiler til SUV'er, luksusbiler og 9-personers minibusser.</p>
+            </div>
+        </div>
+
+        <div class="center-block">
+            <a class="btn btn-outline-gold" asp-page="/Cars/Index">Se alle biler og priser</a>
+        </div>
+    </div>
+</section>
+
+@* ---------- Vores biler (dynamisk karrusel fra databasen) ---------- *@
+@if (Model.Cars.Count > 0)
+{
+    <section class="section">
+        <div class="section-inner">
+            <h2 class="section-title">Vores biler</h2>
+            <span class="gold-line"></span>
+            <p class="section-intro">Et udvalg af de biler, du kan leje lige nu.</p>
+
+            <div class="carousel" data-carousel>
+                <button type="button" class="carousel-btn prev" data-carousel-prev aria-label="Forrige bil">‹</button>
+                <div class="carousel-track" data-carousel-track>
+                    @foreach (var car in Model.Cars)
+                    {
+                        var type = Labels.ParseCarType(car.Type);
+                        <article class="carousel-slide">
+                            <div class="carousel-img">
+                                <img src="@Labels.CarPhoto(car.DisplayName)" onerror="carImgFallback(this)"
+                                     data-fallback="@Labels.CarFallbacks(type)" alt="@car.DisplayName" loading="lazy" />
+                            </div>
+                            <div class="carousel-body">
+                                <p class="carousel-type">@Labels.CarType(type) · @car.PassengerCapacity personer</p>
+                                <h3>@car.DisplayName</h3>
+                                <div class="carousel-footer">
+                                    <span><span class="price">@Labels.Kr(car.PricePerDay)</span> <span class="muted">/ dag</span></span>
+                                    <a class="btn btn-gold btn-small" asp-page="/Bookings/Create" asp-route-carId="@car.CarId">Book</a>
+                                </div>
+                            </div>
+                        </article>
+                    }
+                </div>
+                <button type="button" class="carousel-btn next" data-carousel-next aria-label="Næste bil">›</button>
+            </div>
+        </div>
+    </section>
 }
 
-<div class="car-grid">
-    <a class="card tile" asp-page="/Cars/Index">
-        <h3>Find bil</h3>
-        <p class="muted">Søg på lokation og biltype, eller få en anbefaling.</p>
-    </a>
+@* ---------- Kontakt og åbningstider ---------- *@
+<section class="section section-dark" id="kontakt">
+    <div class="section-inner contact-grid">
+        <div>
+            <h2 class="contact-title">Åbningstider</h2>
+            <ul class="hours">
+                @foreach (var (day, hours) in SiteInfo.OpeningHours)
+                {
+                    <li><span>@day</span><span>@hours</span></li>
+                }
+            </ul>
 
-    @if (User.IsInRole("Customer"))
-    {
-        <a class="card tile" asp-page="/Bookings/Index">
-            <h3>Mine bookinger</h3>
-            <p class="muted">Se status, betal eller annuller.</p>
-        </a>
-        <a class="card tile" asp-page="/Account/Profile">
-            <h3>Min profil</h3>
-            <p class="muted">Dine oplysninger og om du må leje.</p>
-        </a>
-    }
-    @if (User.Identity?.IsAuthenticated != true)
-    {
-        <a class="card tile" asp-page="/Account/Login">
-            <h3>Log ind</h3>
-            <p class="muted">Med email eller Google.</p>
-        </a>
-        <a class="card tile" asp-page="/Account/Register">
-            <h3>Opret konto</h3>
-            <p class="muted">Kræver 21+ år og gyldigt kørekort.</p>
-        </a>
-    }
+            <h3 class="contact-label">Adresse</h3>
+            <p class="contact-value">@SiteInfo.Address</p>
 
-    @if (User.IsInRole("Admin") || User.IsInRole("Employee"))
-    {
-        <a class="card tile" asp-page="/Staff/Index">
-            <h3>Personale</h3>
-            <p class="muted">Kunder, afhentning og aflevering.</p>
-        </a>
-    }
-    @if (User.IsInRole("Admin"))
-    {
-        <a class="card tile" asp-page="/Admin/Cars/Index">
-            <h3>Flåde</h3>
-            <p class="muted">Tilføj, ret og fjern biler.</p>
-        </a>
-    }
-</div>
+            <h3 class="contact-label">Telefon</h3>
+            <p class="contact-value"><a href="@SiteInfo.PhoneLink">@SiteInfo.Phone</a></p>
+
+            <h3 class="contact-label">E-mail</h3>
+            <p class="contact-value"><a href="mailto:@SiteInfo.Email">@SiteInfo.Email</a></p>
+
+            <a class="btn btn-gold btn-lg" asp-page="/Cars/Index">Book bil</a>
+        </div>
+        <div class="map">
+            <iframe src="@SiteInfo.MapUrl" title="Kort over @SiteInfo.Address" loading="lazy"
+                    referrerpolicy="no-referrer-when-downgrade"></iframe>
+        </div>
+    </div>
+</section>
+
+@section Scripts {
+    <script>
+        // Karrusel: knapper til forrige/næste og automatisk skift hvert 4. sekund.
+        // Stopper, når musen er over den, og respekterer "reducer bevægelse" i styresystemet.
+        document.querySelectorAll('[data-carousel]').forEach(function (carousel) {
+            var track = carousel.querySelector('[data-carousel-track]');
+            var step = function () {
+                var slide = track.querySelector('.carousel-slide');
+                return slide ? slide.getBoundingClientRect().width + 20 : track.clientWidth;
+            };
+            var go = function (dir) {
+                var atEnd = track.scrollLeft + track.clientWidth >= track.scrollWidth - 5;
+                if (dir > 0 && atEnd) track.scrollTo({ left: 0, behavior: 'smooth' });
+                else track.scrollBy({ left: dir * step(), behavior: 'smooth' });
+            };
+            carousel.querySelector('[data-carousel-prev]').addEventListener('click', function () { go(-1); });
+            carousel.querySelector('[data-carousel-next]').addEventListener('click', function () { go(1); });
+
+            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            var timer = setInterval(function () { go(1); }, 4000);
+            carousel.addEventListener('mouseenter', function () { clearInterval(timer); });
+            carousel.addEventListener('mouseleave', function () { timer = setInterval(function () { go(1); }, 4000); });
+        });
+    </script>
+}

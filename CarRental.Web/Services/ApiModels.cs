@@ -111,8 +111,9 @@ public static class Labels
     // Foto ud fra GraphQL's displayName, fx "Toyota RAV4 Hybrid".
     public static string CarPhoto(string displayName) => CarPhoto(displayName, "");
 
-    // Illustration pr. biltype (wwwroot/img/cars/*.svg) – bruges hvis der ikke er et foto.
-    public static string CarImage(CarType type) => $"/img/cars/{type.ToString().ToLowerInvariant()}.svg";
+    // Neutral guld-silhuet pr. biltype (wwwroot/img/cars/silhouette-*.svg) – bruges hvis der ikke er et foto.
+    // Neutral med vilje: et foto af en bestemt model under et andet navn ville snyde kunden.
+    public static string CarImage(CarType type) => $"/img/cars/silhouette-{type.ToString().ToLowerInvariant()}.svg";
 
     // Foto af bilen: wwwroot/img/cars/photos/<mærke>-<model>.jpg, fx "toyota-rav4-hybrid.jpg".
     // Findes filen ikke, skifter <img onerror> til illustrationen (CarImage).
@@ -122,8 +123,30 @@ public static class Labels
     // Fællesfoto for en biltype: wwwroot/img/cars/photos/type-<biltype>.jpg, fx "type-suv.jpg".
     public static string CarTypePhoto(CarType type) => $"/img/cars/photos/type-{type.ToString().ToLowerInvariant()}.jpg";
 
-    // Rækkefølge hvis bilens eget foto mangler: fællesfoto for typen, derefter tegningen (se carImgFallback i _Layout).
-    public static string CarFallbacks(CarType type) => $"{CarTypePhoto(type)}|{CarImage(type)}";
+    // Hvis bilens eget foto mangler, vises silhuetten for typen (se carImgFallback i _Layout).
+    public static string CarFallbacks(CarType type) => CarImage(type);
+
+    // Lille mærke på bilkortet, fx "El" eller "Sportsvogn". Ud fra modelnavnet, da Car Service
+    // ikke har et felt for brændstof eller karrosseri.
+    public static string? CarBadge(string displayName, CarType type, decimal pricePerDay)
+    {
+        var name = displayName.ToLowerInvariant();
+        string[] electric = { "taycan", "polestar", "id.", " i4", "model y", "model 3", "e-tron" };
+        string[] sport = { "mustang", "911", " m4", "rs6", "amg", "corvette" };
+        if (electric.Any(e => name.Contains(e))) return "El";
+        if (sport.Any(e => name.Contains(e))) return "Sportsvogn";
+        if (type == Services.CarType.Luxury || pricePerDay >= 1500m) return "Premium";
+        return null;
+    }
+
+    // Hvad koster det at annullere nu? Samme regel som Booking Service:
+    // gratis til og med 48 timer før afhentning, derefter 25 % gebyr.
+    public static (bool Free, decimal Fee, decimal Refund) CancellationPreview(DateTime startUtc, decimal totalPrice, bool paid)
+    {
+        var free = (startUtc.ToUniversalTime() - DateTime.UtcNow).TotalHours >= 48;
+        var fee = free ? 0m : Math.Round(totalPrice * 0.25m, 2);
+        return (free, fee, paid ? totalPrice - fee : 0m);
+    }
 
     // Dansk talformat (1.099 kr.) uden at afhænge af containerens sprogindstilling.
     private static readonly NumberFormatInfo Danish = new()

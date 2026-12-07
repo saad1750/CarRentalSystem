@@ -2,10 +2,13 @@
 @model CarRental.Web.Pages.Bookings.CreateModel
 @{
     ViewData["Title"] = "Book bil";
+    var today = DateTime.Today.ToString("yyyy-MM-dd");
 }
 
+<partial name="_Steps" model="2" />
+
 <section class="hero">
-    <h1>Book bil</h1>
+    <h1>Vælg periode</h1>
     <p class="muted">Gratis afbestilling op til 48 timer før afhentning – derefter 25 % gebyr.</p>
 </section>
 
@@ -13,18 +16,22 @@
     <div class="card">
         @if (Model.Car is { } car)
         {
-            <div class="car-img car-img-large"><img src="@Labels.CarPhoto(car.Make, car.Model)" onerror="carImgFallback(this)" data-fallback="@Labels.CarFallbacks(car.Type)" alt="" /></div>
+            <div class="car-img car-img-large">
+                <img src="@Labels.CarPhoto(car.Make, car.Model)" onerror="carImgFallback(this)"
+                     data-fallback="@Labels.CarFallbacks(car.Type)" alt="@car.Make @car.Model" />
+            </div>
             <h2>@car.Make @car.Model</h2>
             @if (car.Status != CarStatus.Available)
             {
                 <div class="alert alert-error">Bilen er ikke ledig lige nu (@Labels.CarStatus(car.Status)).</div>
             }
-            <dl class="receipt">
-                <dt>Type</dt><dd>@Labels.CarType(car.Type)</dd>
-                <dt>Pladser</dt><dd>@car.PassengerCapacity</dd>
-                <dt>Afhentning</dt><dd>@car.Location</dd>
-                <dt>Pris pr. dag</dt><dd>@Labels.Kr(car.PricePerDay)</dd>
-            </dl>
+            <ul class="car-specs car-specs-plain">
+                <li>@Icons.Car @Labels.CarType(car.Type)</li>
+                <li>@Icons.Users @car.PassengerCapacity pladser</li>
+                <li>@Icons.Pin @car.Location</li>
+            </ul>
+            <p class="price-line"><span class="price">@Labels.Kr(car.PricePerDay)</span> <span class="muted">/ dag</span></p>
+            <a class="btn btn-link" asp-page="/Cars/Index">← Vælg en anden bil</a>
         }
         else
         {
@@ -46,29 +53,83 @@
             <input type="hidden" asp-for="Input.CarId" />
             <input type="hidden" asp-for="Input.IdempotencyKey" />
 
-            <div class="field">
-                <label asp-for="Input.StartDate">Afhentning</label>
-                <input asp-for="Input.StartDate" type="date" />
-                <span asp-validation-for="Input.StartDate" class="field-error"></span>
+            <div class="date-row">
+                <div class="field">
+                    <label asp-for="Input.StartDate">Afhentning</label>
+                    <input asp-for="Input.StartDate" type="date" min="@today" />
+                    <span asp-validation-for="Input.StartDate" class="field-error"></span>
+                </div>
+                <div class="field">
+                    <label asp-for="Input.EndDate">Aflevering</label>
+                    <input asp-for="Input.EndDate" type="date" min="@today" />
+                    <span asp-validation-for="Input.EndDate" class="field-error"></span>
+                </div>
             </div>
-            <div class="field">
-                <label asp-for="Input.EndDate">Aflevering</label>
-                <input asp-for="Input.EndDate" type="date" />
-                <span asp-validation-for="Input.EndDate" class="field-error"></span>
+            <p class="muted small">Afhentning og aflevering kl. 10:00 på @(Model.Car?.Location ?? "udlejningsstedet").</p>
+
+            @* Prisoversigt. Udregnes i browseren, mens man vælger datoer (samme regel som Booking Service). *@
+            <div class="price-summary" id="price-summary" data-price="@(Model.Car?.PricePerDay.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "0")">
+                <div class="price-summary-row">
+                    <span id="price-days">–</span>
+                    <span id="price-subtotal">–</span>
+                </div>
+                <div class="price-summary-row price-summary-total">
+                    <span>I alt</span>
+                    <span id="price-total">–</span>
+                </div>
+                <p class="price-summary-note">@Icons.Shield <span id="free-cancel">Gratis afbestilling frem til 48 timer før afhentning.</span></p>
             </div>
 
-            <button type="submit" class="btn btn-primary btn-block" id="book-button">Book og gå til betaling</button>
+            <button type="submit" class="btn btn-primary btn-block" id="book-button">Fortsæt til betaling</button>
         </form>
     </div>
 </div>
 
 @section Scripts {
     <script>
-        // Forhindrer dobbeltklik. Idempotency-Key beskytter også på serveren.
-        document.getElementById('book-form').addEventListener('submit', function () {
-            var b = document.getElementById('book-button');
-            b.disabled = true;
-            b.textContent = 'Booker...';
-        });
+        (function () {
+            var form = document.getElementById('book-form');
+            var start = document.getElementById('Input_StartDate');
+            var end = document.getElementById('Input_EndDate');
+            var summary = document.getElementById('price-summary');
+            var pricePerDay = parseFloat(summary.dataset.price) || 0;
+            var kr = new Intl.NumberFormat('da-DK', { maximumFractionDigits: 0 });
+            var dateFmt = new Intl.DateTimeFormat('da-DK', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+
+            function toDate(value) { return value ? new Date(value + 'T10:00:00') : null; }
+            function addDays(value, n) { var d = new Date(value + 'T00:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
+
+            function update() {
+                // Afleveringen skal være mindst dagen efter afhentningen.
+                if (start.value) {
+                    end.min = addDays(start.value, 1);
+                    if (!end.value || end.value <= start.value) end.value = addDays(start.value, 1);
+                }
+
+                var s = toDate(start.value), e = toDate(end.value);
+                if (!s || !e || e <= s || !pricePerDay) return;
+
+                var days = Math.round((e - s) / 86400000);
+                document.getElementById('price-days').textContent = days + (days === 1 ? ' dag' : ' dage') + ' × ' + kr.format(pricePerDay) + ' kr.';
+                document.getElementById('price-subtotal').textContent = kr.format(days * pricePerDay) + ' kr.';
+                document.getElementById('price-total').textContent = kr.format(days * pricePerDay) + ' kr.';
+
+                var deadline = new Date(s.getTime() - 48 * 3600000);
+                document.getElementById('free-cancel').textContent = deadline > new Date()
+                    ? 'Gratis afbestilling frem til ' + dateFmt.format(deadline) + '.'
+                    : 'Under 48 timer til afhentning: afbestilling koster 25 % gebyr.';
+            }
+
+            start.addEventListener('change', update);
+            end.addEventListener('change', update);
+            update();
+
+            // Forhindrer dobbeltklik. Idempotency-Key beskytter også på serveren.
+            form.addEventListener('submit', function () {
+                var b = document.getElementById('book-button');
+                b.disabled = true;
+                b.textContent = 'Reserverer bilen...';
+            });
+        })();
     </script>
 }

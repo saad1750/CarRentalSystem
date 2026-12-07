@@ -1,63 +1,120 @@
 @using System.Security.Claims
+@using CarRental.Web.Services
+@{
+    // Forsiden og "Vores passion" bruger fuld bredde (bannere og sektioner fra kant til kant).
+    var fullWidth = ViewData["FullWidth"] is true;
+    var loggedIn = User.Identity?.IsAuthenticated == true;
+}
 <!DOCTYPE html>
 <html lang="da">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@(ViewData["Title"] is string t ? $"{t} – CarRental" : "CarRental")</title>
+    <meta name="theme-color" content="#000000" />
+    <meta name="description" content="@(ViewData["Description"] as string ?? $"{SiteInfo.Name} – {SiteInfo.Tagline}. Lej alt fra små bybiler til Porsche og Mercedes. Book online, betal sikkert og afbestil gratis op til 48 timer før.")" />
+    <link rel="icon" href="~/favicon.svg" type="image/svg+xml" />
+    <title>@(ViewData["Title"] is string t ? $"{t} – {SiteInfo.Name}" : SiteInfo.Name)</title>
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>
 <body>
-    <header class="topbar">
-        <nav class="container nav">
-            <a class="brand" asp-page="/Index"><span class="brand-logo">🚗</span> CarRental</a>
+    <header class="site-header">
+        <div class="header-inner">
+            <a class="logo" asp-page="/Index" aria-label="@SiteInfo.Name – forside">
+                <span class="logo-ring">
+                    <span class="logo-name">@SiteInfo.Name</span>
+                    <span class="logo-tagline">@SiteInfo.Slogan</span>
+                </span>
+            </a>
 
-            <ul class="nav-links">
-                <li><a asp-page="/Cars/Index">Find bil</a></li>
-                @if (User.IsInRole("Customer"))
-                {
-                    <li><a asp-page="/Bookings/Index">Mine bookinger</a></li>
-                    <li><a asp-page="/Payment/Index">Betaling</a></li>
-                }
-                @if (User.Identity?.IsAuthenticated == true)
-                {
-                    <li><a asp-page="/Account/Profile">Profil</a></li>
-                }
-                @if (User.IsInRole("Admin") || User.IsInRole("Employee"))
-                {
-                    <li><a asp-page="/Staff/Index">Personale</a></li>
-                }
-                @if (User.IsInRole("Admin"))
-                {
-                    <li><a asp-page="/Admin/Cars/Index">Flåde</a></li>
-                }
-            </ul>
+            <div class="header-actions">
+                <a class="btn btn-gold" asp-page="/Cars/Index">Book bil</a>
 
-            <div class="nav-user">
-                @if (User.Identity?.IsAuthenticated == true)
+                @if (loggedIn)
                 {
-                    <span class="user-name">@User.Identity.Name</span>
-                    <span class="role-badge">@User.FindFirst(ClaimTypes.Role)?.Value</span>
-                    <form method="post" asp-page="/Account/Logout" class="inline">
-                        <button type="submit" class="btn btn-link">Log ud</button>
-                    </form>
+                    <span class="header-user">
+                        @User.Identity!.Name
+                        <span class="role-badge">@User.FindFirst(ClaimTypes.Role)?.Value</span>
+                    </span>
                 }
                 else
                 {
-                    <a class="btn btn-link" asp-page="/Account/Register">Opret konto</a>
-                    <a class="btn btn-primary" asp-page="/Account/Login">Log ind</a>
+                    <a class="btn btn-outline-gold" asp-page="/Account/Login">Log ind</a>
                 }
+
+                @* Menu som dropdown. <details> virker uden JavaScript. *@
+                <details class="menu">
+                    <summary class="menu-toggle">
+                        <span class="menu-icon" aria-hidden="true"><span></span><span></span><span></span></span>
+                        Menu
+                    </summary>
+                    <nav class="menu-panel">
+                        <a asp-page="/Index">Forside</a>
+                        <a asp-page="/Passion">Vores passion</a>
+                        <a asp-page="/Cars/Index">Book bil</a>
+                        <a href="/#kontakt">Kontakt</a>
+
+                        @if (loggedIn)
+                        {
+                            <span class="menu-divider"></span>
+                            @if (User.IsInRole("Customer"))
+                            {
+                                <a asp-page="/Bookings/Index">Mine bookinger</a>
+                                <a asp-page="/Payment/Index">Betaling</a>
+                            }
+                            <a asp-page="/Account/Profile">Profil</a>
+                            @if (User.IsInRole("Admin") || User.IsInRole("Employee"))
+                            {
+                                <a asp-page="/Staff/Index">Personale</a>
+                            }
+                            @if (User.IsInRole("Admin"))
+                            {
+                                <a asp-page="/Admin/Cars/Index">Flåde</a>
+                            }
+                            <form method="post" asp-page="/Account/Logout">
+                                <button type="submit" class="menu-logout">Log ud</button>
+                            </form>
+                        }
+                        else
+                        {
+                            <span class="menu-divider"></span>
+                            <a asp-page="/Account/Login">Log ind</a>
+                            <a asp-page="/Account/Register">Opret konto</a>
+                        }
+                    </nav>
+                </details>
             </div>
-        </nav>
+        </div>
     </header>
 
-    <main class="container main">
+    <main class="@(fullWidth ? "main-full" : "container main")">
         @RenderBody()
     </main>
 
-    <footer class="footer">
-        <div class="container">&copy; @DateTime.Now.Year CarRental – semesterprojekt</div>
+    <footer class="site-footer">
+        <div class="footer-inner">
+            <div class="footer-brand">
+                <h2>@SiteInfo.Name</h2>
+                <p>@SiteInfo.Name. Alle rettigheder forbeholdes.</p>
+                <p class="footer-small">CVR: @SiteInfo.Cvr</p>
+                <p class="footer-small">@SiteInfo.Address</p>
+                <p class="footer-small"><a href="@SiteInfo.PhoneLink">@SiteInfo.Phone</a></p>
+            </div>
+            <nav class="footer-links">
+                <a asp-page="/Index">Forside</a>
+                <a asp-page="/Passion">Vores passion</a>
+                <a asp-page="/Cars/Index">Book bil</a>
+                <a href="/#kontakt">Kontakt</a>
+                @if (!loggedIn)
+                {
+                    <a asp-page="/Account/Register">Opret konto</a>
+                }
+            </nav>
+        </div>
+        <p class="footer-copy">&copy; @DateTime.Now.Year @SiteInfo.Name – semesterprojekt</p>
     </footer>
+
+    <partial name="_AiWidget" />
+    <partial name="_Toast" />
 
     <script>
         // Bilbilleder: prøv næste billede i data-fallback (typefoto, derefter tegning), hvis et foto mangler.
@@ -67,6 +124,73 @@
             img.src = list.shift();
             img.dataset.fallback = list.join('|');
         }
+
+        // Luk menuen, når man klikker uden for den eller vælger et punkt.
+        document.addEventListener('click', function (e) {
+            document.querySelectorAll('details.menu[open]').forEach(function (menu) {
+                if (!menu.contains(e.target) || e.target.closest('.menu-panel a')) menu.removeAttribute('open');
+            });
+        });
+
+        // Marker menupunktet for den side, man er på (aria-current bruges også af skærmlæsere).
+        document.querySelectorAll('.menu-panel a[href], .footer-links a[href]').forEach(function (a) {
+            var path = new URL(a.href).pathname.toLowerCase().replace(/\/index$/, '') || '/';
+            var here = window.location.pathname.toLowerCase().replace(/\/index$/, '').replace(/\/$/, '') || '/';
+            if (path === here && !a.hash) a.setAttribute('aria-current', 'page');
+        });
+
+        // Vis/skjul kodeord: et lille øje-ikon i alle kodeordsfelter.
+        document.querySelectorAll('input[type=password]').forEach(function (input) {
+            var wrap = document.createElement('div');
+            wrap.className = 'password-wrap';
+            input.parentNode.insertBefore(wrap, input);
+            wrap.appendChild(input);
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'password-toggle';
+            btn.setAttribute('aria-label', 'Vis kodeord');
+            btn.innerHTML = '@Icons.Eye';
+            btn.addEventListener('click', function () {
+                var show = input.type === 'password';
+                input.type = show ? 'text' : 'password';
+                btn.setAttribute('aria-label', show ? 'Skjul kodeord' : 'Vis kodeord');
+                btn.classList.toggle('is-on', show);
+            });
+            wrap.appendChild(btn);
+        });
+
+        // Toast-beskeden forsvinder af sig selv.
+        var toast = document.querySelector('[data-toast]');
+        if (toast) setTimeout(function () { toast.classList.add('is-hiding'); setTimeout(function () { toast.remove(); }, 400); }, 6000);
+
+        // AI-anbefaling: flydende knap åbner og lukker boksen (se _AiWidget.cshtml).
+        (function () {
+            var widget = document.querySelector('[data-ai-widget]');
+            if (!widget) return;
+            var panel = widget.querySelector('.ai-panel');
+            var toggle = widget.querySelector('[data-ai-toggle]');
+
+            function setOpen(open) {
+                panel.hidden = !open;
+                toggle.setAttribute('aria-expanded', open);
+                widget.classList.toggle('is-open', open);
+                if (open) widget.querySelector('textarea').focus();
+            }
+
+            toggle.addEventListener('click', function () { setOpen(panel.hidden); });
+            widget.querySelector('[data-ai-close]').addEventListener('click', function () { setOpen(false); });
+            document.querySelectorAll('[data-ai-open]').forEach(function (b) {
+                b.addEventListener('click', function () { setOpen(true); });
+            });
+            document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setOpen(false); });
+
+            // Vis at der arbejdes, mens AI'en tænker (kan tage nogle sekunder).
+            widget.querySelector('[data-ai-form]').addEventListener('submit', function () {
+                var btn = widget.querySelector('[data-ai-submit]');
+                btn.disabled = true;
+                btn.textContent = 'AI\u2019en tænker...';
+            });
+        })();
     </script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>

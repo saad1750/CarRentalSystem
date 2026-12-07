@@ -115,6 +115,10 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+
+// Pæn side ved fejlkoder som 404 i stedet for browserens tomme side (Pages/StatusCode.cshtml).
+app.UseStatusCodePagesWithReExecute("/status/{0}");
+
 app.UseStaticFiles();
 
 app.UseRouting();

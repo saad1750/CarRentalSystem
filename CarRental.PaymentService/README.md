@@ -21,6 +21,16 @@ Uden gyldigt token svarer servicen `401 Unauthorized`.
 | POST | `/api/v1/payments` | Betal en booking. Body: `{ "bookingId": 5, "amount": 1197 }`. Header: `Idempotency-Key` (anbefalet). |
 | GET | `/api/v1/payments/booking/{bookingId}` | Seneste betaling for en booking |
 
+Før der trækkes penge, spørger servicen Booking Service (REST `GET /api/v1/bookings/history/{customerId}` med kundens eget token), om bookingen tilhører kunden (JWT `sub`), og om beløbet er bookingens pris. Klientens beløb stoles der ikke på:
+
+| Svar | Hvornår |
+|---|---|
+| `400 Bad Request` | Beløbet passer ikke med bookingens pris (eller er 0 eller derunder) |
+| `404 Not Found` | Bookingen findes ikke blandt kundens bookinger |
+| `503 Service Unavailable` | Booking Service svarer ikke – intet trækkes, prøv igen |
+
+Adressen sættes med `Services:Booking` (docker-compose og Kubernetes: `http://booking-service:8080/`).
+
 `/api/payment` er en forældet alias, der beholdes, indtil alle klienter bruger `/api/v1/payments`.
 
 Statusværdier (`PaymentStatus`, sendes som tal): `0` Pending, `1` Succeeded, `2` Failed, `3` Refunded.
@@ -92,5 +102,6 @@ Frontend: betalingssiden ligger i `CarRental.Web/Pages/Payment` (http://localhos
 ## Tests
 
 `CarRental.PaymentService.Tests`:
+- `PaymentApiIntegrationTests` – hele servicen over HTTP mod rigtig PostgreSQL og RabbitMQ (Testcontainers): betaling, idempotens, 401 uden/med ugyldigt token, og afvisning af forkert beløb (400), andres booking (404) og Booking Service nede (503). Booking Service erstattes af `FakeBookingClient`.
 - `PaymentServiceTests` – unit tests (InMemory-database, fake RabbitMQ): betaling, idempotency key, opslag.
 - `PaymentRefundIntegrationTests` – integrationstests mod rigtig PostgreSQL (Testcontainers, kræver Docker): refund, dobbelt refund, 10 samtidige refunds, commutative rækkefølge, samtidige requests med samme idempotency key. Kører de rigtige migrations.

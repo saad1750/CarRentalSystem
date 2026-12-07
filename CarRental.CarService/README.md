@@ -46,7 +46,8 @@ Service, because a booking needs an immediate answer on whether the car is free.
 
 Own PostgreSQL database `cardb` with a `cars` table: make, model, type, passenger capacity,
 price per day, location and status (`Available`, `Reserved`, `RentedOut`, `InMaintenance`).
-With `Database:SeedTestData = true` a set of test cars in København is added.
+With `Database:SeedTestData = true` 27 test cars in København (all five car types, ids 1–27) are added.
+Cars whose id is missing are inserted on every startup, so an existing database also gets new test cars.
 
 ## Configuration
 

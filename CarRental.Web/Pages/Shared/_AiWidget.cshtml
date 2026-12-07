@@ -1,0 +1,58 @@
+@* AI-anbefaling som flydende knap nederst i højre hjørne (som en chat-boble).
+   Knappen åbner en lille boks med formularen. Formularen sendes til Cars/Index (handler "Recommend"),
+   som spørger Car Service via GraphQL (Ollama) og viser anbefalingerne øverst på siden. *@
+@{
+    // Udfyld felterne igen med det, brugeren skrev sidst (efter en anbefaling).
+    string Posted(string name) =>
+        Context.Request.HasFormContentType ? Context.Request.Form[name].ToString() : "";
+    var passengers = int.TryParse(Posted("Passengers"), out var p) ? p : 4;
+    var maxPrice = int.TryParse(Posted("RecommendMaxPrice"), out var m) ? m : 1000;
+    var wishes = Posted("Wishes");
+    var prices = new[] { 500, 800, 1000, 1500, 2000, 3000, 5000 };
+}
+
+<div class="ai-widget" data-ai-widget>
+    <section class="ai-panel" id="ai-panel" role="dialog" aria-labelledby="ai-title" hidden>
+        <header class="ai-panel-head">
+            <div>
+                <h2 id="ai-title">@Icons.Sparkle AI-anbefaling</h2>
+                <p>Fortæl os, hvad I skal bruge bilen til, så finder vores AI de bedste ledige biler.</p>
+            </div>
+            <button type="button" class="ai-close" data-ai-close aria-label="Luk">×</button>
+        </header>
+
+        <form method="post" asp-page="/Cars/Index" asp-page-handler="Recommend" asp-fragment="anbefaling" class="ai-form" data-ai-form>
+            <div class="ai-row">
+                <label>
+                    <span>Personer</span>
+                    <select name="Passengers">
+                        @for (var i = 1; i <= 9; i++)
+                        {
+                            <option value="@i" selected="@(i == passengers)">@i</option>
+                        }
+                    </select>
+                </label>
+                <label>
+                    <span>Maks. pris/dag</span>
+                    <select name="RecommendMaxPrice">
+                        @foreach (var price in prices)
+                        {
+                            <option value="@price" selected="@(price == maxPrice)">@Labels.Kr(price)</option>
+                        }
+                    </select>
+                </label>
+            </div>
+            <label>
+                <span>Jeres ønsker</span>
+                <textarea name="Wishes" rows="3" maxlength="300" placeholder="fx familieferie med meget bagage">@wishes</textarea>
+            </label>
+            <button type="submit" class="btn btn-gold ai-submit" data-ai-submit>Find biler til mig</button>
+            <p class="ai-note">Første svar kan tage lidt tid, mens AI'en starter op.</p>
+        </form>
+    </section>
+
+    <button type="button" class="ai-fab" data-ai-toggle aria-controls="ai-panel" aria-expanded="false" aria-label="Åbn AI-anbefaling">
+        <span class="ai-fab-icon" aria-hidden="true">@Icons.Sparkle</span>
+        <span class="ai-fab-text">Få en anbefaling</span>
+    </button>
+</div>

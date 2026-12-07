@@ -1,0 +1,65 @@
+@page
+@using Microsoft.AspNetCore.Authorization
+@using CarRental.Web.Services
+@attribute [AllowAnonymous]
+@{
+    ViewData["Title"] = "Vores passion";
+    ViewData["FullWidth"] = true;
+}
+
+<section class="page-banner">
+    <p class="eyebrow">Om @SiteInfo.Name</p>
+    <h1>Vores passion</h1>
+    <span class="gold-line"></span>
+</section>
+
+<section class="section">
+    <div class="section-inner split">
+        <div>
+            <h2 class="section-title left">Biler, mennesker og gode oplevelser</h2>
+            <span class="gold-line left"></span>
+            <p class="lead">
+                Vi startede @SiteInfo.Name, fordi det skulle være enkelt at leje en bil. Ingen lange køer,
+                ingen skjulte gebyrer og ingen tvivl om, hvad du får. Du vælger bilen online, betaler med det
+                samme og henter den, når det passer dig.
+            </p>
+            <p>
+                Vores flåde spænder fra små, økonomiske bybiler til rummelige SUV'er, luksusbiler og
+                minibusser til hele familien eller holdet. Hver bil bliver gjort klar og tjekket,
+                inden den udleveres.
+            </p>
+            <p>
+                Er du i tvivl om, hvilken bil der passer til turen? Så beskriv den med dine egne ord, og
+                vores AI-rådgiver foreslår de biler, der passer bedst – med en begrundelse for hvert forslag.
+            </p>
+        </div>
+        <div class="split-img">
+            <img src="/img/cars/photos/type-luxury.jpg" onerror="this.onerror=null;this.src='/img/cars/luxury.svg'"
+                 alt="Bil fra vores flåde" />
+        </div>
+    </div>
+</section>
+
+<section class="section section-dark">
+    <div class="section-inner">
+        <h2 class="section-title">Det lover vi dig</h2>
+        <span class="gold-line"></span>
+        <div class="promise-grid">
+            <div class="promise">
+                <span class="promise-number">48 t</span>
+                <p>Gratis afbestilling op til 48 timer før afhentning.</p>
+            </div>
+            <div class="promise">
+                <span class="promise-number">1 gang</span>
+                <p>Du bliver aldrig trukket to gange for den samme booking.</p>
+            </div>
+            <div class="promise">
+                <span class="promise-number">7 dage</span>
+                <p>Åbent alle ugens dage – også i weekenden.</p>
+            </div>
+        </div>
+        <div class="center-block">
+            <a class="btn btn-gold btn-lg" asp-page="/Cars/Index">Find din bil</a>
+        </div>
+    </div>
+</section>

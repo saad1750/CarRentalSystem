@@ -1,8 +1,13 @@
 @page
+@attribute [Microsoft.AspNetCore.Authorization.AllowAnonymous]
 @{
     ViewData["Title"] = "Fejl";
 }
-<div class="card">
+<div class="status-page">
+    <p class="status-code">Ups</p>
     <h1>Der skete en fejl</h1>
-    <p class="muted">Prøv igen om lidt.</p>
+    <p class="muted">Vi beklager. Prøv igen om lidt – sker det igen, så kontakt os på @SiteInfo.Email.</p>
+    <div class="button-row center">
+        <a class="btn btn-gold" asp-page="/Index">Til forsiden</a>
+    </div>
 </div>

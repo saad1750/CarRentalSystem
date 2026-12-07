@@ -1,0 +1,13 @@
+@* Kort besked nederst på skærmen efter en handling, fx "Booking annulleret".
+   Sættes med TempData["Toast"] før en redirect og forsvinder af sig selv efter 6 sekunder. *@
+@{
+    var toast = TempData["Toast"] as string;
+}
+@if (!string.IsNullOrEmpty(toast))
+{
+    <div class="toast" role="status" data-toast>
+        @Icons.Check
+        <span>@toast</span>
+        <button type="button" class="toast-close" aria-label="Luk" onclick="this.parentElement.remove()">×</button>
+    </div>
+}

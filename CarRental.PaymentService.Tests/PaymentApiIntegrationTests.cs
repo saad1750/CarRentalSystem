@@ -6,10 +6,12 @@ using System.Text;
 using System.Text.Json;
 using CarRental.PaymentService.Data;
 using CarRental.PaymentService.Models;
+using CarRental.PaymentService.Services;
 using CarRental.Shared.Enums;
 using CarRental.Shared.Events;
 using CarRental.Shared.Messaging;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -38,6 +40,10 @@ public class PaymentApiIntegrationTests
     private const string JwtIssuer = "CarRental.UserService";
     private const string JwtAudience = "CarRental";
     private const string JwtKey = "integration-test-key-mindst-32-tegn-lang!!";
+
+    // Booking Service køres ikke i denne test. I stedet svarer en fake: alle bookinger er "Ok",
+    // undtagen dem en test selv sætter til NotFound/WrongAmount/Unavailable.
+    private readonly FakeBookingClient _bookings = new();
 
     private PostgreSqlContainer _postgres = null!;
     private RabbitMqContainer _rabbit = null!;
@@ -72,6 +78,7 @@ public class PaymentApiIntegrationTests
             builder.UseSetting("Jwt:Issuer", JwtIssuer);
             builder.UseSetting("Jwt:Audience", JwtAudience);
             builder.UseSetting("Jwt:Key", JwtKey);
+            builder.ConfigureTestServices(services => services.AddSingleton<IBookingClient>(_bookings));
         });
         _client = _factory.CreateClient(); // starter servicen og kører migrations
         _client.DefaultRequestHeaders.Authorization =
@@ -242,6 +249,45 @@ public class PaymentApiIntegrationTests
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
     }
 
+    // ---------- Security: beløbet tjekkes mod Booking Service ----------
+
+    [Test]
+    public async Task Post_AmountNotMatchingBookingPrice_Returns400_AndNothingIsSaved()
+    {
+        var bookingId = NewBookingId();
+        _bookings.Answers[bookingId] = BookingCheck.WrongAmount; // fx 1 kr. i stedet for 1.197 kr.
+
+        var response = await _client.PostAsJsonAsync(Route, new { bookingId, amount = 1m });
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        Assert.That(await PaymentsInDatabaseAsync(bookingId), Is.Empty);
+        Assert.That(await ReceiveEventAsync(TimeSpan.FromSeconds(2)), Is.Null);
+    }
+
+    [Test]
+    public async Task Post_OtherCustomersBooking_Returns404_AndNothingIsSaved()
+    {
+        var bookingId = NewBookingId();
+        _bookings.Answers[bookingId] = BookingCheck.NotFound;
+
+        var response = await _client.PostAsJsonAsync(Route, new { bookingId, amount = 500m });
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+        Assert.That(await PaymentsInDatabaseAsync(bookingId), Is.Empty);
+    }
+
+    [Test]
+    public async Task Post_BookingServiceDown_Returns503_AndNothingIsSaved()
+    {
+        var bookingId = NewBookingId();
+        _bookings.Answers[bookingId] = BookingCheck.Unavailable;
+
+        var response = await _client.PostAsJsonAsync(Route, new { bookingId, amount = 500m });
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
+        Assert.That(await PaymentsInDatabaseAsync(bookingId), Is.Empty);
+    }
+
     // ---------- Security: authentication (JWT) ----------
 
     [Test]
@@ -349,4 +395,14 @@ public class PaymentApiIntegrationTests
         }
         return null;
     }
+}
+
+// Erstatter det rigtige REST-kald til Booking Service i integrationstestene.
+public class FakeBookingClient : IBookingClient
+{
+    public System.Collections.Concurrent.ConcurrentDictionary<int, BookingCheck> Answers { get; } = new();
+
+    public Task<BookingCheck> CheckAsync(int bookingId, decimal amount, string customerId, string? authorization,
+        CancellationToken ct = default) =>
+        Task.FromResult(Answers.TryGetValue(bookingId, out var answer) ? answer : BookingCheck.Ok);
 }

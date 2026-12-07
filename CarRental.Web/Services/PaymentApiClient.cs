@@ -78,7 +78,9 @@ public class PaymentApiClient
         {
             HttpStatusCode.Unauthorized => "Du skal logge ind igen for at betale.",
             HttpStatusCode.Forbidden => "Du har ikke adgang til at betale.",
-            HttpStatusCode.BadRequest => "Ugyldigt beløb eller booking.",
+            HttpStatusCode.BadRequest => "Beløbet passer ikke med bookingens pris.",
+            HttpStatusCode.NotFound => "Bookingen blev ikke fundet blandt dine bookinger.",
+            HttpStatusCode.ServiceUnavailable => "Bookingen kunne ikke kontrolleres lige nu. Prøv igen om lidt.",
             _ => $"Betalingen kunne ikke gennemføres lige nu ({(int)response.StatusCode}). Prøv igen."
         });
     }

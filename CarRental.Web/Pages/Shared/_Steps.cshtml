@@ -1,0 +1,16 @@
+@model int
+@* Trin-linje i booking-forløbet: Vælg bil → Periode → Betaling → Bekræftet. Model = nuværende trin (1-4). *@
+@{
+    var steps = new[] { "Vælg bil", "Periode", "Betaling", "Bekræftet" };
+}
+<ol class="steps" aria-label="Booking-trin">
+    @for (var i = 0; i < steps.Length; i++)
+    {
+        var number = i + 1;
+        var state = number < Model ? "done" : number == Model ? "current" : "todo";
+        <li class="step step-@state" aria-current="@(number == Model ? "step" : null)">
+            <span class="step-dot">@(number < Model ? Icons.Check : new Microsoft.AspNetCore.Html.HtmlString(number.ToString()))</span>
+            <span class="step-label">@steps[i]</span>
+        </li>
+    }
+</ol>

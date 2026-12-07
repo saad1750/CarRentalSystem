@@ -73,7 +73,7 @@ public class CreateModel : PageModel
         }
 
         // Saga: bookingen er "Pending", indtil betalingen er gennemført.
-        return RedirectToPage("/Payment/Index", new { bookingId = result.Booking.Id, amount = result.Booking.TotalPrice });
+        return RedirectToPage("/Payment/Index", new { bookingId = result.Booking.Id });
     }
 
     // Bilens oplysninger til venstre på siden (REST: GET /api/v1/cars/{id}).

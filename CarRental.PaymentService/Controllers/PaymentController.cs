@@ -14,10 +14,12 @@ namespace CarRental.PaymentService.Controllers;
 public class PaymentController : ControllerBase
 {
     private readonly IPaymentService _paymentService;
+    private readonly IBookingClient _bookings;
 
-    public PaymentController(IPaymentService paymentService)
+    public PaymentController(IPaymentService paymentService, IBookingClient bookings)
     {
         _paymentService = paymentService;
+        _bookings = bookings;
     }
 
     public record ProcessPaymentRequest(int BookingId, decimal Amount);
@@ -35,6 +37,24 @@ public class PaymentController : ControllerBase
 
         if (idempotencyKey is { Length: > 100 })
             return BadRequest("Idempotency-Key must be at most 100 characters.");
+
+        // Security: beløbet fra klienten kan ikke stoles på. Booking Service bekræfter, at
+        // bookingen er kundens egen (JWT "sub"), og at beløbet er bookingens pris.
+        var customerId = User.FindFirst("sub")?.Value;
+        if (string.IsNullOrEmpty(customerId))
+            return Forbid();
+
+        var check = await _bookings.CheckAsync(request.BookingId, request.Amount, customerId,
+            Request.Headers.Authorization.ToString(), HttpContext.RequestAborted);
+        switch (check)
+        {
+            case BookingCheck.NotFound:
+                return NotFound("Booking not found for this customer.");
+            case BookingCheck.WrongAmount:
+                return BadRequest("Amount does not match the booking price.");
+            case BookingCheck.Unavailable:
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, "Booking Service is unavailable. Try again.");
+        }
 
         try
         {
