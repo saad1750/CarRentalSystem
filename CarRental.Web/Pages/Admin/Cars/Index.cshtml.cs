@@ -40,10 +40,14 @@ public class CarInput
     };
 }
 
-// Admin: flådestyring – tilføj, ret og fjern biler (Car Service kræver Admin-rollen).
-[Authorize(Roles = "Admin")]
+// Flåde: Admin og medarbejdere ser hele flåden (også reserverede, udlejede og biler på værksted).
+// Kun Admin kan tilføje, rette og fjerne biler – Car Service kræver også Admin-rollen.
+[Authorize(Roles = "Admin,Employee")]
 public class IndexModel : PageModel
 {
+    // Medarbejdere ser kun listen; formular og knapper vises kun for Admin.
+    public bool CanEdit => User.IsInRole("Admin");
+
     private readonly CarApiClient _cars;
 
     public IndexModel(CarApiClient cars)
@@ -64,6 +68,9 @@ public class IndexModel : PageModel
 
     public async Task<IActionResult> OnPostAddAsync(CancellationToken ct)
     {
+        if (!CanEdit)
+            return Forbid();
+
         if (!ModelState.IsValid)
         {
             await LoadAsync(ct);
@@ -82,6 +89,9 @@ public class IndexModel : PageModel
 
     public async Task<IActionResult> OnPostDeleteAsync(int carId, CancellationToken ct)
     {
+        if (!CanEdit)
+            return Forbid();
+
         var result = await _cars.DeleteAsync(carId, ct);
         if (result.Ok)
             Message = $"Bil {carId} er fjernet (tombstone – historikken bevares).";

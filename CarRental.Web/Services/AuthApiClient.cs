@@ -5,7 +5,8 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 namespace CarRental.Web.Services;
 
 // Svar fra User Service (POST /api/v1/auth/login og /api/v1/auth/google) via API Gateway.
-public record UserInfo(int Id, string FullName, string Email, string Role);
+// ProfileComplete = false for kunder uden fødselsdato/kørekort (nye Google-kunder).
+public record UserInfo(int Id, string FullName, string Email, string Role, bool ProfileComplete = true);
 public record LoginResult(string Token, DateTime ExpiresAt, UserInfo User);
 
 // Taler med User Service gennem API Gateway – frontend kender kun gatewayens adresse.
@@ -13,6 +14,12 @@ public class AuthApiClient
 {
     // Claim-navn hvor JWT'en gemmes i login-cookien, så andre sider kan sende den videre.
     public const string AccessTokenClaim = "access_token";
+
+    // "true"/"false" – om kunden har udfyldt fødselsdato og kørekort. Bruges til "Udfyld profil".
+    public const string ProfileCompleteClaim = "profile_complete";
+
+    // Hvor brugeren sendes hen efter login, hvis profilen mangler.
+    public const string CompleteProfileUrl = "/Account/Profile?complete=true";
 
     private readonly HttpClient _http;
 
@@ -58,11 +65,26 @@ public class AuthApiClient
             new Claim(ClaimTypes.Name, result.User.FullName),
             new Claim(ClaimTypes.Email, result.User.Email),
             new Claim(ClaimTypes.Role, result.User.Role),
-            new Claim(AccessTokenClaim, result.Token)
+            new Claim(AccessTokenClaim, result.Token),
+            new Claim(ProfileCompleteClaim, result.User.ProfileComplete ? "true" : "false")
         }, CookieAuthenticationDefaults.AuthenticationScheme);
 
         return new ClaimsPrincipal(identity);
     }
+
+    // Efter "Udfyld profil": samme login (og JWT), men med opdateret navn og profil-status.
+    public static ClaimsPrincipal WithProfile(ClaimsPrincipal user, string fullName, bool profileComplete)
+    {
+        var claims = user.Claims
+            .Where(c => c.Type != ClaimTypes.Name && c.Type != ProfileCompleteClaim)
+            .Append(new Claim(ClaimTypes.Name, fullName))
+            .Append(new Claim(ProfileCompleteClaim, profileComplete ? "true" : "false"));
+
+        return new ClaimsPrincipal(new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme));
+    }
+
+    public static bool NeedsProfile(ClaimsPrincipal user) =>
+        user.IsInRole("Customer") && user.FindFirst(ProfileCompleteClaim)?.Value == "false";
 }
 
 // Sætter "Authorization: Bearer <jwt>" på kald til gatewayen for den indloggede bruger.

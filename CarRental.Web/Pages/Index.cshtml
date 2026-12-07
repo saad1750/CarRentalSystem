@@ -52,16 +52,16 @@
 
     @if (User.IsInRole("Admin") || User.IsInRole("Employee"))
     {
-        <a class="card tile" asp-page="/Staff/Index">
-            <h3>Personale</h3>
+        <a class="card tile" asp-page="/Customers/Index">
+            <h3>Kunder</h3>
             <p class="muted">Kunder, afhentning og aflevering.</p>
         </a>
     }
-    @if (User.IsInRole("Admin"))
+    @if (User.IsInRole("Admin") || User.IsInRole("Employee"))
     {
         <a class="card tile" asp-page="/Admin/Cars/Index">
             <h3>Flåde</h3>
-            <p class="muted">Tilføj, ret og fjern biler.</p>
+            <p class="muted">@(User.IsInRole("Admin") ? "Tilføj, ret og fjern biler." : "Se alle biler – også udlejede og reserverede.")</p>
         </a>
     }
 </div>

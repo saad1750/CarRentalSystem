@@ -16,11 +16,14 @@ issues JWT tokens; all other services and the API Gateway validate them.
 | Method | Endpoint | Access | Description |
 |---|---|---|---|
 | POST | `/api/v1/auth/register` | Anonymous | Register a customer. Returns a JWT so the customer is logged in straight away |
-| POST | `/api/v1/auth/login` | Anonymous | Log in with email and password. Returns `{ token, expiresAt, user }` |
+| POST | `/api/v1/auth/login` | Anonymous | Log in with email and password. Returns `{ token, expiresAt, user }`. `user.profileComplete` is false for a customer without birth date/licence |
 | POST | `/api/v1/auth/google` | Anonymous | Log in with a Google ID token (OAuth / OpenID Connect). Creates the customer the first time |
 | GET | `/api/v1/auth/me` | Logged in | The current user |
 | GET | `/api/v1/users` | Admin, Employee | All customers |
 | GET | `/api/v1/users/{customerId}` | Logged in | One customer. A customer may only see themselves |
+| PUT | `/api/v1/users/{customerId}/profile` | Logged in | Fill in / edit name, birth date and licence. A customer may only edit themselves; staff may edit all customers |
+| GET | `/api/v1/users/staff` | Admin | All admins and employees |
+| POST | `/api/v1/users/staff` | Admin | Create an admin or employee: `{ fullName, email, password, role: "Admin" \| "Employee", assignedLocation }`. 409 if the email is taken |
 | GET | `/api/v1/users/{customerId}/eligibility` | Service-to-service | 21+ and valid licence. Called by Booking Service without a user token |
 
 Send the token as `Authorization: Bearer <token>`. In Swagger (Development) use the

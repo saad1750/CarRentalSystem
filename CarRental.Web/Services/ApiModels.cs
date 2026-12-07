@@ -17,7 +17,10 @@ public record CarInfo(
 // Svar fra User Service (GET /api/v1/users og /api/v1/users/{id}).
 public record CustomerInfo(
     int Id, string FullName, string Email, DateTime DateOfBirth, string DriversLicenceNumber,
-    DateTime DriversLicenceExpiry, int Age, bool IsEligibleToRent);
+    DateTime DriversLicenceExpiry, int Age, bool IsEligibleToRent, bool ProfileComplete = true);
+
+// Svar fra User Service (GET/POST /api/v1/users/staff) – admins og medarbejdere.
+public record StaffInfo(int Id, string FullName, string Email, string Role, string? AssignedLocation);
 
 // Resultat af et API-kald: enten en værdi, eller en fejl der kan vises til brugeren.
 public record ApiResult<T>(T? Value, string? Error)
