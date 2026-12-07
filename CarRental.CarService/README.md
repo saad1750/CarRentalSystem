@@ -21,6 +21,7 @@ Owns the car fleet: which cars exist, where they are, what they cost, and whethe
 | POST | `/api/v1/cars/{carId}/release` | Service-to-service | Remove the reservation for a period (cancellation, failed payment or return). Body: `{ startDate, endDate }` |
 | POST | `/api/v1/cars` | Admin | Add a car |
 | PUT | `/api/v1/cars/{carId}` | Admin | Update a car |
+| PUT | `/api/v1/cars/{carId}/status` | Admin, Employee | Set the operational status: `{ "status": "Available" }` (in service) or `{ "status": "InMaintenance" }` (workshop, cannot be booked). Used by staff when a car comes back damaged. Other statuses give `400` |
 | DELETE | `/api/v1/cars/{carId}` | Admin | Remove a car |
 
 `/api/car/...` still works but is **deprecated**. Booking Service still uses it; new clients use `/api/v1/cars`.

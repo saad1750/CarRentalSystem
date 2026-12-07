@@ -41,6 +41,17 @@ Send the token as `Authorization: Bearer <token>`. In Swagger (Development) use 
 - Tokens are signed with HMAC-SHA256. The key (`Jwt:Key`) must be at least 32 characters and is
   shared with the services that validate tokens.
 - Google login only accepts tokens issued for our own Google client id with a verified email.
+- Password rules (checked by the service, not only the frontend — see `Services/UserValidation.cs`):
+  at least 8 and at most 64 characters, not a common password (e.g. `12345678`, `password`),
+  not the same character repeated, and must not contain the user's email. Length over composition
+  rules, as recommended by NIST SP 800-63B. Violations return `400` with a Danish message.
+- Driving licence number must be a Danish licence number: 8 digits, optionally with `DK` in front
+  (`12345678`, `DK12345678`, `DK-12345678`). It is always stored as `DK-12345678`.
+- Brute-force protection: after 5 failed logins for the same email within 15 minutes, further
+  login attempts for that email get `429 Too Many Requests` with a `Retry-After` header until the
+  window has passed (`Services/LoginThrottle.cs`). The count is per email, not per IP, because all
+  requests reach the service through the gateway. It is kept in memory per pod; with several pods
+  it should move to a shared store (e.g. Redis).
 
 ## Events
 
@@ -98,5 +109,6 @@ dotnet test CarRental.UserService.Tests
 ```
 
 `UserServiceTests` cover registration, login, BCrypt hashing, Google login and the 21+/licence rules.
+`PasswordAndLicenceTests` cover the password rules, the licence number format and the login throttle.
 `JwtTokenServiceTests` check that issued tokens are valid and that tokens signed with another key,
 or a too short key, are rejected.

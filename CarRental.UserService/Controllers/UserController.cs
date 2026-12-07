@@ -58,6 +58,8 @@ public class UserController : ControllerBase
         if (error is not null)
             return BadRequest(error);
 
+        // Kørekortnummeret gemmes altid som "DK-12345678".
+        request = request with { DriversLicenceNumber = UserValidation.NormalizeLicenceNumber(request.DriversLicenceNumber)! };
         var customer = await _userService.UpdateCustomerProfileAsync(customerId, request);
         return customer is null ? NotFound() : Ok(CustomerDto.From(customer));
     }
@@ -70,7 +72,7 @@ public class UserController : ControllerBase
     public record CreateEmployeeRequest(
         [Required, StringLength(100)] string FullName,
         [Required, EmailAddress] string Email,
-        [Required, MinLength(6)] string Password,
+        [Required] string Password,
         [StringLength(100)] string? AssignedLocation);
 
     [HttpGet("employees")]
@@ -85,6 +87,10 @@ public class UserController : ControllerBase
     [Authorize(Roles = AdminRole)]
     public async Task<IActionResult> CreateEmployee(CreateEmployeeRequest request)
     {
+        // Samme kodeordskrav som for kunder (se UserValidation).
+        if (UserValidation.ValidatePassword(request.Password, request.Email) is { } passwordError)
+            return BadRequest(passwordError);
+
         var employee = await _userService.CreateEmployeeAsync(
             request.FullName, request.Email, request.Password, request.AssignedLocation ?? "København");
 
@@ -99,12 +105,16 @@ public class UserController : ControllerBase
         [Required, StringLength(100)] string FullName,
         [Required, EmailAddress] string Email,
         [StringLength(100)] string? AssignedLocation,
-        [MinLength(6)] string? Password);
+        string? Password);
 
     [HttpPut("employees/{employeeId:int}")]
     [Authorize(Roles = AdminRole)]
     public async Task<IActionResult> UpdateEmployee(int employeeId, UpdateEmployeeRequest request)
     {
+        if (!string.IsNullOrEmpty(request.Password)
+            && UserValidation.ValidatePassword(request.Password, request.Email) is { } passwordError)
+            return BadRequest(passwordError);
+
         var (result, employee) = await _userService.UpdateEmployeeAsync(employeeId, request.FullName, request.Email,
             request.AssignedLocation ?? "København", request.Password);
 

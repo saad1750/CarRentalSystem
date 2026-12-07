@@ -19,7 +19,7 @@
     }
     else
     {
-        <p class="muted">Hele flåden – også reserverede, udlejede og biler på værksted. Kun admin kan ændre biler og priser.</p>
+        <p class="muted">Hele flåden – også reserverede, udlejede og biler på værksted. Du kan sætte en bil på værksted eller i drift igen; kun admin kan ændre biler og priser.</p>
     }
 </section>
 
@@ -67,7 +67,7 @@
     </div>
 
     <table class="table" id="cars-table">
-        <thead><tr><th>#</th><th>Bil</th><th>Type</th><th>Pladser</th><th>Pris/dag</th><th>Lokation</th><th>Status</th>@if (Model.CanEdit) {<th></th>}</tr></thead>
+        <thead><tr><th>#</th><th>Bil</th><th>Type</th><th>Pladser</th><th>Pris/dag</th><th>Lokation</th><th>Status</th><th></th></tr></thead>
         <tbody>
             @foreach (var c in Model.Cars)
             {
@@ -82,9 +82,22 @@
                     <td>@Labels.Kr(c.PricePerDay)</td>
                     <td>@c.Location</td>
                     <td><span class="status @StatusCss(c.Status)">@Labels.CarStatus(c.Status)</span></td>
-                    @if (Model.CanEdit)
-                    {
                     <td class="actions">
+                        @* Admin og medarbejdere: sæt bilen på værksted eller i drift igen. *@
+                        @if (c.Status is CarStatus.Available or CarStatus.InMaintenance)
+                        {
+                            var toMaintenance = c.Status == CarStatus.Available;
+                            <form method="post" asp-page-handler="Status" class="inline"
+                                  data-confirm="@(toMaintenance
+                                      ? $"Sæt {c.Make} {c.Model} på værksted? Den kan ikke bookes, før den sættes i drift igen."
+                                      : $"Sæt {c.Make} {c.Model} i drift igen? Den kan bookes med det samme.")">
+                                <input type="hidden" name="carId" value="@c.Id" />
+                                <input type="hidden" name="status" value="@(toMaintenance ? (int)CarStatus.InMaintenance : (int)CarStatus.Available)" />
+                                <button type="submit" class="btn btn-outline-light btn-small">@(toMaintenance ? "Til værksted" : "Sæt i drift")</button>
+                            </form>
+                        }
+                        @if (Model.CanEdit)
+                        {
                         <button type="button" class="btn btn-outline-light btn-small" data-edit-car
                                 data-id="@c.Id" data-make="@c.Make" data-model="@c.Model" data-type="@((int)c.Type)"
                                 data-seats="@c.PassengerCapacity" data-price="@c.PricePerDay.ToString("0.##", inv)"
@@ -94,8 +107,8 @@
                             <input type="hidden" name="carId" value="@c.Id" />
                             <button type="submit" class="btn btn-danger btn-small">Fjern</button>
                         </form>
+                        }
                     </td>
-                    }
                 </tr>
             }
         </tbody>

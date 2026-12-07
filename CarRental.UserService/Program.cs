@@ -41,6 +41,10 @@ builder.Services.AddDbContext<UserDbContext>(options =>
 // Scoped: én DbContext pr. request.
 builder.Services.AddScoped<IUserService, UserService>();
 
+// Beskyttelse mod at gætte kodeord: tæller forkerte login-forsøg pr. email (se Services/LoginThrottle.cs).
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<ILoginThrottle, LoginThrottle>();
+
 // ---------- Authentication: JWT ----------
 // Krav: login med roller. User Service udsteder tokens (JwtTokenService) og validerer dem selv.
 var jwtSection = builder.Configuration.GetSection(JwtOptions.SectionName);

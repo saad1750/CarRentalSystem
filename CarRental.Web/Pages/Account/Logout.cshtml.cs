@@ -11,6 +11,7 @@ public class LogoutModel : PageModel
     public async Task<IActionResult> OnPostAsync()
     {
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        TempData["Toast"] = "Du er logget ud.";
         return RedirectToPage("/Index");
     }
 }

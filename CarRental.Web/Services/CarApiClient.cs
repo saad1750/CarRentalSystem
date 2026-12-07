@@ -59,6 +59,10 @@ public class CarApiClient : ApiClientBase
         SendAsync<CarInfo>(() => Http.PutAsJsonAsync($"api/v1/cars/{car.Id}", car, Json, ct), ct);
 
     // Tombstone: bilen markeres som slettet i Car Service, rækken bliver af hensyn til historik.
+    // Admin og medarbejdere: sæt bilen i drift (Available) eller på værksted (InMaintenance).
+    public Task<ApiResult<CarInfo>> SetStatusAsync(int carId, CarStatus status, CancellationToken ct = default) =>
+        SendAsync<CarInfo>(() => Http.PutAsJsonAsync($"api/v1/cars/{carId}/status", new { status }, Json, ct), ct);
+
     public Task<ApiResult<bool>> DeleteAsync(int carId, CancellationToken ct = default) =>
         SendAsync<bool>(() => Http.DeleteAsync($"api/v1/cars/{carId}", ct), ct);
 }

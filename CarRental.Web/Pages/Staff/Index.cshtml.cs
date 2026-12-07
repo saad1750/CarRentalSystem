@@ -16,12 +16,14 @@ public class IndexModel : PageModel
     private readonly UserApiClient _users;
     private readonly BookingApiClient _bookings;
     private readonly PaymentApiClient _payments;
+    private readonly CarApiClient _cars;
 
-    public IndexModel(UserApiClient users, BookingApiClient bookings, PaymentApiClient payments)
+    public IndexModel(UserApiClient users, BookingApiClient bookings, PaymentApiClient payments, CarApiClient cars)
     {
         _users = users;
         _bookings = bookings;
         _payments = payments;
+        _cars = cars;
     }
 
     public static readonly (string Key, string Label, string Hint)[] Views =
@@ -88,20 +90,36 @@ public class IndexModel : PageModel
         }
     }
 
-    // command: "confirm", "pickup", "return" eller "cancel".
+    // command: "confirm", "pickup", "return", "return-maintenance" eller "cancel".
+    // "return-maintenance": bilen modtages, men har en skade og sættes på værksted (krav: personale opdaterer bilens status).
     public async Task<IActionResult> OnPostActionAsync(int bookingId, string command, CancellationToken ct)
     {
+        // done = beskeden, personalet ser bagefter (toast).
         var (result, done) = command switch
         {
-            "confirm" => (await _bookings.ConfirmAsync(bookingId, ct), "bekræftet"),
-            "pickup" => (await _bookings.PickupAsync(bookingId, ct), "udleveret til kunden"),
-            "return" => (await _bookings.ReturnAsync(bookingId, ct), "registreret som afleveret"),
-            "cancel" => (await _bookings.CancelAsync(bookingId, ct), "annulleret"),
+            "confirm" => (await _bookings.ConfirmAsync(bookingId, ct), $"Booking {bookingId} er bekræftet."),
+            "pickup" => (await _bookings.PickupAsync(bookingId, ct), $"Bilen er udleveret til kunden (booking {bookingId})."),
+            "return" => (await _bookings.ReturnAsync(bookingId, ct),
+                $"Bilen er modtaget retur. Booking {bookingId} er afsluttet, og bilen kan bookes igen."),
+            "return-maintenance" => (await _bookings.ReturnAsync(bookingId, ct),
+                $"Bilen er modtaget retur og sat på værksted. Booking {bookingId} er afsluttet."),
+            "cancel" => (await _bookings.CancelAsync(bookingId, ct), $"Booking {bookingId} er annulleret."),
             _ => (new BookingCallResult(null, "Ukendt handling."), "")
         };
 
+        if (result.Booking is not null && command == "return-maintenance")
+        {
+            // Bookingen er afsluttet; nu sættes bilen på værksted, så den ikke kan bookes.
+            var status = await _cars.SetStatusAsync(result.Booking.CarId, CarStatus.InMaintenance, ct);
+            if (!status.Ok)
+            {
+                ActionError = $"Bilen er modtaget, men kunne ikke sættes på værksted: {status.Error} Gør det under Flåde.";
+                return RedirectToPage(new { view = Tab, search = Search, p = PageNumber });
+            }
+        }
+
         if (result.Booking is not null)
-            TempData["Toast"] = $"Booking {bookingId} er {done}.";
+            TempData["Toast"] = done;
         else
             ActionError = result.Error;
 

@@ -75,7 +75,8 @@
             </div>
             <div class="field">
                 <label asp-for="Input.DriversLicenceNumber">Kørekortnummer</label>
-                <input asp-for="Input.DriversLicenceNumber" />
+                <input asp-for="Input.DriversLicenceNumber" placeholder="12345678" />
+                <small class="muted small">8 cifre fra dit danske kørekort (felt 5), fx 12345678.</small>
                 <span asp-validation-for="Input.DriversLicenceNumber" class="field-error"></span>
             </div>
             <div class="field">

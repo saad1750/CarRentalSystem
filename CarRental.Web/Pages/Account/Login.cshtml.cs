@@ -58,9 +58,10 @@ public class LoginModel : PageModel
             return Page();
 
         LoginResult? result;
+        string? loginError;
         try
         {
-            result = await _authApi.LoginAsync(Input.Email, Input.Password, HttpContext.RequestAborted);
+            (result, loginError) = await _authApi.LoginAsync(Input.Email, Input.Password, HttpContext.RequestAborted);
         }
         catch (HttpRequestException ex)
         {
@@ -71,7 +72,7 @@ public class LoginModel : PageModel
 
         if (result is null)
         {
-            ErrorMessage = "Forkert email eller kodeord.";
+            ErrorMessage = loginError ?? "Forkert email eller kodeord.";
             return Page();
         }
 
@@ -79,6 +80,9 @@ public class LoginModel : PageModel
             CookieAuthenticationDefaults.AuthenticationScheme,
             AuthApiClient.CreatePrincipal(result),
             new AuthenticationProperties { ExpiresUtc = result.ExpiresAt });
+
+        // Kort bekræftelse nederst på skærmen (Shared/_Toast.cshtml).
+        TempData["Toast"] = $"Du er logget ind. Velkommen, {AuthApiClient.FirstName(result.User.FullName)}!";
 
         if (!result.User.ProfileComplete)
             return LocalRedirect(AuthApiClient.CompleteProfileUrl);
