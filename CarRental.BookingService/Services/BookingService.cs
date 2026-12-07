@@ -187,6 +187,65 @@ public class BookingService : IBookingService
             .ToListAsync();
     }
 
+    // ---------- Personalets overblik ----------
+
+    public async Task<PagedResult<Booking>> SearchBookingsAsync(BookingQuery query)
+    {
+        var page = Math.Max(1, query.Page);
+        var pageSize = Math.Clamp(query.PageSize, 1, 100);
+
+        var bookings = ApplyView(_db.Bookings.AsNoTracking(), query.View, query.DayUtc, query.NowUtc);
+
+        if (!string.IsNullOrWhiteSpace(query.Search) || query.CustomerIds is { Count: > 0 })
+        {
+            var text = (query.Search ?? string.Empty).Trim().ToLower();
+            var id = int.TryParse(text.TrimStart('#'), out var n) ? n : -1;
+            var customerIds = (query.CustomerIds ?? Array.Empty<int>()).ToArray();
+
+            bookings = bookings.Where(b =>
+                (text != "" && (b.Id == id || b.CarMake.ToLower().Contains(text) || b.CarModel.ToLower().Contains(text)))
+                || customerIds.Contains(b.CustomerId));
+        }
+
+        // Dagens lister i den rækkefølge, kunderne kommer; resten nyeste først.
+        bookings = query.View switch
+        {
+            BookingViews.Pickups => bookings.OrderBy(b => b.StartDate).ThenBy(b => b.Id),
+            BookingViews.Returns or BookingViews.Active or BookingViews.Overdue => bookings.OrderBy(b => b.EndDate).ThenBy(b => b.Id),
+            _ => bookings.OrderByDescending(b => b.Id)
+        };
+
+        var total = await bookings.CountAsync();
+        var items = await bookings.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        return new PagedResult<Booking>(items, page, pageSize, total);
+    }
+
+    public async Task<Dictionary<string, int>> CountBookingsByViewAsync(DateTime dayUtc, DateTime nowUtc)
+    {
+        var counts = new Dictionary<string, int>();
+        foreach (var view in BookingViews.Names)
+            counts[view] = await ApplyView(_db.Bookings.AsNoTracking(), view, dayUtc, nowUtc).CountAsync();
+        return counts;
+    }
+
+    private static IQueryable<Booking> ApplyView(IQueryable<Booking> bookings, string? view, DateTime dayUtc, DateTime nowUtc)
+    {
+        var dayStart = dayUtc.Date;
+        var dayEnd = dayStart.AddDays(1);
+
+        return view switch
+        {
+            BookingViews.Pickups => bookings.Where(b =>
+                (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Confirmed)
+                && b.StartDate >= dayStart && b.StartDate < dayEnd),
+            BookingViews.Returns => bookings.Where(b =>
+                b.Status == BookingStatus.PickedUp && b.EndDate >= dayStart && b.EndDate < dayEnd),
+            BookingViews.Active => bookings.Where(b => b.Status == BookingStatus.PickedUp),
+            BookingViews.Overdue => bookings.Where(b => b.Status == BookingStatus.PickedUp && b.EndDate < nowUtc),
+            _ => bookings
+        };
+    }
+
     // ---------- Commutative handlers for betalings-events ----------
     // RabbitMQ kan levere events to gange og i forkert rækkefølge, fx payment.failed
     // fra et første betalingsforsøg efter payment.succeeded fra et andet, eller en
@@ -386,11 +445,15 @@ public class BookingService : IBookingService
 
     // Krav: gratis annullering op til 48 timer før, ellers 25% gebyr,
     // og ingen annullering efter afhentning.
-    public async Task<BookingResult> CancelBookingAsync(int bookingId)
+    public async Task<BookingResult> CancelBookingAsync(int bookingId, int? requestedByCustomerId = null)
     {
         var booking = await _db.Bookings.FirstOrDefaultAsync(b => b.Id == bookingId);
         if (booking is null)
             return new BookingResult(false, "Booking not found.", null);
+
+        // Security: en kunde må kun annullere sine egne bookinger.
+        if (requestedByCustomerId is not null && booking.CustomerId != requestedByCustomerId)
+            return new BookingResult(false, "You can only cancel your own bookings.", null, IsForbidden: true);
 
         if (!booking.CanBeCancelled)
             return new BookingResult(false, "Booking cannot be cancelled after pickup.", null);

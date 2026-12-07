@@ -55,11 +55,21 @@ public class BookingController : ControllerBase
         return result.Success ? Ok(result.Booking) : BadRequest(result.Error);
     }
 
-    // Krav: annullering af booking.
+    // Krav: annullering af booking. En kunde må kun annullere sine egne; Admin/Employee må alle.
     [HttpPost("{bookingId:int}/cancel")]
     public async Task<IActionResult> CancelBooking(int bookingId)
     {
-        var result = await _bookingService.CancelBookingAsync(bookingId);
+        int? customerId = null;
+        if (!IsStaff())
+        {
+            if (!int.TryParse(User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value, out var id))
+                return Forbid();
+            customerId = id;
+        }
+
+        var result = await _bookingService.CancelBookingAsync(bookingId, customerId);
+        if (result.IsForbidden)
+            return Forbid();
         return result.Success ? Ok(result.Booking) : BadRequest(result.Error);
     }
 
@@ -83,6 +93,39 @@ public class BookingController : ControllerBase
         return Ok(history);
     }
 
+    // Personalets overblik: alle bookinger, filtreret og side for side (paginering).
+    // view: pickups | returns | active | overdue | all. date: dagen for pickups/returns (standard i dag, UTC).
+    // customerId kan gentages (?customerId=2&customerId=5) – frontenden finder kunder på navn i User Service.
+    [HttpGet]
+    [Authorize(Roles = StaffRoles)]
+    public async Task<IActionResult> GetBookings(
+        [FromQuery] string? view, [FromQuery] string? search, [FromQuery] int[]? customerId,
+        [FromQuery] DateTime? date, [FromQuery] int page = 1, [FromQuery] int pageSize = 20)
+    {
+        view = BookingViews.Names.Contains(view) ? view! : BookingViews.All;
+        var now = DateTime.UtcNow;
+        var day = DateTime.SpecifyKind((date ?? now).Date, DateTimeKind.Utc);
+
+        var result = await _bookingService.SearchBookingsAsync(
+            new BookingQuery(view, day, now, search, customerId, page, pageSize));
+
+        // Oplysninger om siderne sendes i headers, så svaret stadig er en liste af bookinger.
+        Response.Headers["X-Total-Count"] = result.TotalCount.ToString();
+        Response.Headers["X-Page"] = result.Page.ToString();
+        Response.Headers["X-Page-Size"] = result.PageSize.ToString();
+        return Ok(result.Items);
+    }
+
+    // Antal bookinger pr. visning til fanerne på personalesiden.
+    [HttpGet("summary")]
+    [Authorize(Roles = StaffRoles)]
+    public async Task<IActionResult> GetSummary([FromQuery] DateTime? date)
+    {
+        var now = DateTime.UtcNow;
+        var day = DateTime.SpecifyKind((date ?? now).Date, DateTimeKind.Utc);
+        return Ok(await _bookingService.CountBookingsByViewAsync(day, now));
+    }
+
     // Personale: bekræft afhentning.
     [HttpPost("{bookingId:int}/pickup")]
     [Authorize(Roles = StaffRoles)]
@@ -102,9 +145,12 @@ public class BookingController : ControllerBase
     }
 
     // En kunde (sub-claim i JWT) må kun handle på egne vegne; Admin/Employee må alle.
+    private bool IsStaff() =>
+        User.IsInRole(nameof(UserRole.Admin)) || User.IsInRole(nameof(UserRole.Employee));
+
     private bool IsSelfOrStaff(int customerId)
     {
-        if (User.IsInRole(nameof(UserRole.Admin)) || User.IsInRole(nameof(UserRole.Employee)))
+        if (IsStaff())
             return true;
 
         return User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value == customerId.ToString();

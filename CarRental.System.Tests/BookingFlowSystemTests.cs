@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
@@ -171,6 +171,64 @@ public class BookingFlowSystemTests
             new { make = "Test", model = "Test", type = 0, passengerCapacity = 4, pricePerDay = 100m, location = "København" });
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+    }
+
+    [Test]
+    public async Task StaffOverview_EmployeeGetsPagedList_CustomerGets403()
+    {
+        var employeeToken = await LoginAsync("employee@carrental.dk", TestPassword);
+        var customerToken = await LoginAsync(EligibleCustomerEmail, TestPassword);
+
+        var staff = await SendAsync(HttpMethod.Get, $"{BookingUrl}/api/v1/bookings?view=all&page=1&pageSize=5", employeeToken);
+        Assert.That(staff.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(staff.Headers.Contains("X-Total-Count"), Is.True);
+        var page = await staff.Content.ReadFromJsonAsync<List<BookingDto>>(Json);
+        Assert.That(page, Has.Count.LessThanOrEqualTo(5));
+
+        var customer = await SendAsync(HttpMethod.Get, $"{BookingUrl}/api/v1/bookings", customerToken);
+        Assert.That(customer.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+    }
+
+    [Test]
+    public async Task Customer_CannotCancelAnotherCustomersBooking_Returns403()
+    {
+        var token = await LoginAsync(EligibleCustomerEmail, TestPassword); // kunde 2
+
+        // Booking 8 tilhører kunde 6 (testdata).
+        var response = await SendAsync(HttpMethod.Post, $"{BookingUrl}/api/v1/bookings/8/cancel", token);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+    }
+
+    [TestCase(EligibleCustomerEmail)]
+    [TestCase("employee@carrental.dk")]
+    public async Task OnlyAdmin_CanCreateEmployees_OthersGet403(string email)
+    {
+        var token = await LoginAsync(email, TestPassword);
+
+        var response = await SendAsync(HttpMethod.Post, $"{UserUrl}/api/v1/users/employees", token,
+            new { fullName = "Ny Medarbejder", email = $"ny-{Guid.NewGuid():N}@carrental.dk", password = "Secret123!" });
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+    }
+
+    [Test]
+    public async Task Admin_CreatesEmployee_WhoCanLogIn_AndEmailMustBeUnique()
+    {
+        var adminToken = await LoginAsync(AdminEmail, TestPassword);
+        var email = $"medarbejder-{Guid.NewGuid():N}@carrental.dk";
+        var body = new { fullName = "Ny Medarbejder", email, password = "Secret123!" };
+
+        var created = await SendAsync(HttpMethod.Post, $"{UserUrl}/api/v1/users/employees", adminToken, body);
+        Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.Created), await created.Content.ReadAsStringAsync());
+
+        var again = await SendAsync(HttpMethod.Post, $"{UserUrl}/api/v1/users/employees", adminToken, body);
+        Assert.That(again.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+
+        // Den nye medarbejder kan logge ind og får rollen Employee.
+        var login = await _http.PostAsJsonAsync($"{UserUrl}/api/v1/auth/login", new { email, password = "Secret123!" }, Json);
+        Assert.That(login.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(await login.Content.ReadAsStringAsync(), Does.Contain("\"Employee\""));
     }
 
     // ---------- helpers ----------

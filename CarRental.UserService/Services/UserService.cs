@@ -108,6 +108,80 @@ public class UserService : IUserService
     public Task<List<Customer>> GetAllCustomersAsync() =>
         _db.Customers.AsNoTracking().OrderBy(c => c.FullName).ToListAsync();
 
+    // Krav: admin opretter medarbejdere. Typen er Employee, så rollen kan ikke blive Admin,
+    // uanset hvad klienten sender. Samme email-regler og hashing som ved registrering.
+    public async Task<Employee?> CreateEmployeeAsync(string fullName, string email, string plainTextPassword, string assignedLocation)
+    {
+        var employee = new Employee
+        {
+            FullName = fullName.Trim(),
+            Email = NormalizeEmail(email),
+            AssignedLocation = assignedLocation.Trim(),
+            PasswordHash = HashPassword(plainTextPassword)
+        };
+
+        if (await _db.Users.AnyAsync(u => u.Email == employee.Email))
+            return null; // email allerede i brug
+
+        _db.Employees.Add(employee);
+
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            // Samtidig oprettelse med samme email: det unikke index afviser den ene.
+            return null;
+        }
+
+        return employee;
+    }
+
+    public Task<List<Employee>> GetAllEmployeesAsync() =>
+        _db.Employees.AsNoTracking().OrderBy(e => e.FullName).ToListAsync();
+
+    public async Task<(EmployeeChange Result, Employee? Employee)> UpdateEmployeeAsync(int employeeId, string fullName,
+        string email, string assignedLocation, string? newPassword)
+    {
+        // Kun Employees-tabellen: en admin eller kunde kan ikke rettes herfra.
+        var employee = await _db.Employees.FirstOrDefaultAsync(e => e.Id == employeeId);
+        if (employee is null)
+            return (EmployeeChange.NotFound, null);
+
+        var normalized = NormalizeEmail(email);
+        if (await _db.Users.AnyAsync(u => u.Email == normalized && u.Id != employeeId))
+            return (EmployeeChange.EmailTaken, null);
+
+        employee.FullName = fullName.Trim();
+        employee.Email = normalized;
+        employee.AssignedLocation = assignedLocation.Trim();
+        if (!string.IsNullOrEmpty(newPassword))
+            employee.PasswordHash = HashPassword(newPassword);
+
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            return (EmployeeChange.EmailTaken, null); // samtidig ændring til samme email
+        }
+
+        return (EmployeeChange.Ok, employee);
+    }
+
+    public async Task<bool> DeleteEmployeeAsync(int employeeId)
+    {
+        var employee = await _db.Employees.FirstOrDefaultAsync(e => e.Id == employeeId);
+        if (employee is null)
+            return false;
+
+        _db.Employees.Remove(employee);
+        await _db.SaveChangesAsync();
+        return true;
+    }
+
     // Krav: eligibility-tjek som Booking Service kalder før booking oprettes.
     public async Task<CustomerEligibilityDto> CheckEligibilityAsync(int customerId)
     {

@@ -60,12 +60,19 @@ public class IndexModel : PageModel
     [TempData] public string? Message { get; set; }
     [TempData] public string? ActionError { get; set; }
 
+    // "add": boksen "Tilføj bil" åbnes igen, fordi formularen havde fejl.
+    public string? OpenDialog { get; private set; }
+
+    // Antal biler pr. status til oversigten øverst.
+    public int CountOf(CarStatus status) => Cars.Count(c => c.Status == status);
+
     public async Task OnGetAsync(CancellationToken ct) => await LoadAsync(ct);
 
     public async Task<IActionResult> OnPostAddAsync(CancellationToken ct)
     {
         if (!ModelState.IsValid)
         {
+            OpenDialog = "add";
             await LoadAsync(ct);
             return Page();
         }
@@ -73,7 +80,26 @@ public class IndexModel : PageModel
         Input.Id = 0;
         var result = await _cars.AddAsync(Input.ToCar(), ct);
         if (result.Ok)
-            Message = $"{result.Value!.Make} {result.Value.Model} er tilføjet (id {result.Value.Id}).";
+            TempData["Toast"] = $"{result.Value!.Make} {result.Value.Model} er tilføjet (id {result.Value.Id}).";
+        else
+            ActionError = result.Error;
+
+        return RedirectToPage();
+    }
+
+    // Ret bil fra boksen på siden (samme felter som Edit-siden).
+    public async Task<IActionResult> OnPostUpdateAsync(CancellationToken ct)
+    {
+        if (!ModelState.IsValid)
+        {
+            ActionError = "Bilen blev ikke gemt: " + string.Join(" ", ModelState.Values
+                .SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
+            return RedirectToPage();
+        }
+
+        var result = await _cars.UpdateAsync(Input.ToCar(), ct);
+        if (result.Ok)
+            TempData["Toast"] = $"{Input.Make} {Input.Model} er opdateret.";
         else
             ActionError = result.Error;
 
@@ -84,7 +110,7 @@ public class IndexModel : PageModel
     {
         var result = await _cars.DeleteAsync(carId, ct);
         if (result.Ok)
-            Message = $"Bil {carId} er fjernet (tombstone – historikken bevares).";
+            TempData["Toast"] = $"Bil {carId} er fjernet. Historikken bevares (tombstone).";
         else
             ActionError = result.Error;
 

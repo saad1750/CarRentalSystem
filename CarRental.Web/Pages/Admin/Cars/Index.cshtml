@@ -2,11 +2,18 @@
 @model CarRental.Web.Pages.Admin.Cars.IndexModel
 @{
     ViewData["Title"] = "Flåde";
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+    string StatusCss(CarStatus s) => s switch
+    {
+        CarStatus.Available => "status-ok",
+        CarStatus.InMaintenance => "status-error",
+        _ => "status-pending"
+    };
 }
 
 <section class="hero">
     <h1>Flådestyring</h1>
-    <p class="muted">Tilføj, ret og fjern biler. Listen viser hele flåden – også reserverede, udlejede og biler på værksted.</p>
+    <p class="muted">Hele flåden – også reserverede, udlejede og biler på værksted. Tilføj, ret og fjern biler og priser.</p>
 </section>
 
 @if (Model.Message is not null)
@@ -22,39 +29,148 @@
     <div class="alert alert-error">@Model.Error</div>
 }
 
-<div class="staff-grid">
-    <div class="card table-card">
-        <h2>Biler (@Model.Cars.Count)</h2>
-        <table class="table">
-            <thead><tr><th>#</th><th>Bil</th><th>Type</th><th>Pladser</th><th>Pris/dag</th><th>Lokation</th><th>Status</th><th></th></tr></thead>
-            <tbody>
-                @foreach (var c in Model.Cars)
+@* Overblik: antal biler pr. status. Et klik filtrerer tabellen. *@
+<div class="stat-row">
+    @foreach (var s in Enum.GetValues<CarStatus>())
+    {
+        <button type="button" class="stat-card" data-stat-filter="@((int)s)">
+            <span class="stat-number">@Model.CountOf(s)</span>
+            <span class="stat-label"><span class="status @StatusCss(s)">@Labels.CarStatus(s)</span></span>
+        </button>
+    }
+</div>
+
+<div class="card table-card">
+    <div class="page-toolbar">
+        <h2>Biler <span class="muted">(<span data-table-count="cars-table">@Model.Cars.Count</span>)</span></h2>
+        <div class="toolbar-actions">
+            <input type="search" class="toolbar-search" placeholder="Søg mærke, model eller lokation" data-table-search="cars-table" aria-label="Søg biler" />
+            <select class="toolbar-select" data-table-filter="cars-table" aria-label="Filtrér på status">
+                <option value="">Alle statusser</option>
+                @foreach (var s in Enum.GetValues<CarStatus>())
                 {
-                    <tr>
-                        <td>@c.Id</td>
-                        <td class="car-cell"><img src="@Labels.CarPhoto(c.Make, c.Model)" onerror="carImgFallback(this)" data-fallback="@Labels.CarFallbacks(c.Type)" alt="" class="thumb" /><div>@c.Make @c.Model</div></td>
-                        <td>@Labels.CarType(c.Type)</td>
-                        <td>@c.PassengerCapacity</td>
-                        <td>@Labels.Kr(c.PricePerDay)</td>
-                        <td>@c.Location</td>
-                        <td><span class="status @(c.Status == CarStatus.Available ? "status-ok" : c.Status == CarStatus.InMaintenance ? "status-error" : "status-pending")">@Labels.CarStatus(c.Status)</span></td>
-                        <td class="actions">
-                            <a class="btn btn-link btn-small" asp-page="/Admin/Cars/Edit" asp-route-id="@c.Id">Ret</a>
-                            <form method="post" asp-page-handler="Delete" class="inline"
-                                  onsubmit="return confirm('Fjern @c.Make @c.Model?');">
-                                <input type="hidden" name="carId" value="@c.Id" />
-                                <button type="submit" class="btn btn-danger btn-small">Fjern</button>
-                            </form>
-                        </td>
-                    </tr>
+                    <option value="@((int)s)">@Labels.CarStatus(s)</option>
                 }
-            </tbody>
-        </table>
+            </select>
+            <button type="button" class="btn btn-gold" data-open-dialog="add-dialog">+ Tilføj bil</button>
+        </div>
     </div>
 
-    <form method="post" asp-page-handler="Add" class="card">
-        <h2>Tilføj bil</h2>
-        <partial name="_CarFields" model="Model.Input" />
-        <button type="submit" class="btn btn-primary btn-block">Tilføj</button>
-    </form>
+    <table class="table" id="cars-table">
+        <thead><tr><th>#</th><th>Bil</th><th>Type</th><th>Pladser</th><th>Pris/dag</th><th>Lokation</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+            @foreach (var c in Model.Cars)
+            {
+                <tr data-filter="@((int)c.Status)">
+                    <td>@c.Id</td>
+                    <td class="car-cell">
+                        <img src="@Labels.CarPhoto(c.Make, c.Model)" onerror="carImgFallback(this)" data-fallback="@Labels.CarFallbacks(c.Type)" alt="" class="thumb" />
+                        <strong>@c.Make @c.Model</strong>
+                    </td>
+                    <td>@Labels.CarType(c.Type)</td>
+                    <td>@c.PassengerCapacity</td>
+                    <td>@Labels.Kr(c.PricePerDay)</td>
+                    <td>@c.Location</td>
+                    <td><span class="status @StatusCss(c.Status)">@Labels.CarStatus(c.Status)</span></td>
+                    <td class="actions">
+                        <button type="button" class="btn btn-outline-light btn-small" data-edit-car
+                                data-id="@c.Id" data-make="@c.Make" data-model="@c.Model" data-type="@((int)c.Type)"
+                                data-seats="@c.PassengerCapacity" data-price="@c.PricePerDay.ToString("0.##", inv)"
+                                data-location="@c.Location" data-status="@((int)c.Status)">Ret</button>
+                        <form method="post" asp-page-handler="Delete" class="inline"
+                              data-confirm="@c.Make @c.Model (bil @c.Id) fjernes fra flåden. Den kan ikke længere bookes, men historikken bevares.">
+                            <input type="hidden" name="carId" value="@c.Id" />
+                            <button type="submit" class="btn btn-danger btn-small">Fjern</button>
+                        </form>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
 </div>
+
+@* ---------- Tilføj bil ---------- *@
+<dialog class="modal modal-form" id="add-dialog" aria-labelledby="add-title" data-auto-open="@(Model.OpenDialog == "add" ? "true" : null)">
+    <form method="post" asp-page-handler="Add" novalidate>
+        <h2 id="add-title">Tilføj bil</h2>
+        <div class="form-grid">
+            <partial name="_CarFields" model="Model.Input" />
+        </div>
+        <p class="muted small">Bilen er ledig med det samme. Læg et foto i wwwroot/img/cars/photos (se LÆS-MIG.txt).</p>
+        <div class="button-row modal-actions">
+            <button type="button" class="btn btn-outline-light" data-close-dialog>Fortryd</button>
+            <button type="submit" class="btn btn-primary">Tilføj bil</button>
+        </div>
+    </form>
+</dialog>
+
+@* ---------- Ret bil (felterne udfyldes fra rækken, når man trykker "Ret") ---------- *@
+<dialog class="modal modal-form" id="edit-dialog" aria-labelledby="edit-title">
+    <form method="post" asp-page-handler="Update">
+        <h2 id="edit-title">Ret bil</h2>
+        <input type="hidden" name="Input.Id" id="edit-id" />
+        <div class="form-grid">
+            <div class="field"><label for="edit-make">Mærke</label><input name="Input.Make" id="edit-make" required /></div>
+            <div class="field"><label for="edit-model">Model</label><input name="Input.Model" id="edit-model" required /></div>
+            <div class="field">
+                <label for="edit-type">Biltype</label>
+                <select name="Input.Type" id="edit-type">
+                    @foreach (var t in Enum.GetValues<CarType>())
+                    {
+                        <option value="@((int)t)">@Labels.CarType(t)</option>
+                    }
+                </select>
+            </div>
+            <div class="field"><label for="edit-seats">Pladser</label><input name="Input.PassengerCapacity" id="edit-seats" type="number" min="1" max="9" required /></div>
+            <div class="field"><label for="edit-price">Pris pr. dag (kr.)</label><input name="Input.PricePerDay" id="edit-price" type="number" min="1" step="1" required /></div>
+            <div class="field"><label for="edit-location">Lokation</label><input name="Input.Location" id="edit-location" required /></div>
+            <div class="field">
+                <label for="edit-status">Status</label>
+                <select name="Input.Status" id="edit-status">
+                    @foreach (var s in Enum.GetValues<CarStatus>())
+                    {
+                        <option value="@((int)s)">@Labels.CarStatus(s)</option>
+                    }
+                </select>
+            </div>
+        </div>
+        <div class="button-row modal-actions">
+            <button type="button" class="btn btn-outline-light" data-close-dialog>Fortryd</button>
+            <button type="submit" class="btn btn-primary">Gem ændringer</button>
+        </div>
+    </form>
+</dialog>
+
+@section Scripts {
+    <script>
+        // "Ret": fyld boksen med bilens værdier fra rækken og åbn den.
+        document.querySelectorAll('[data-edit-car]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var d = btn.dataset;
+                document.getElementById('edit-title').textContent = 'Ret ' + d.make + ' ' + d.model + ' (bil ' + d.id + ')';
+                document.getElementById('edit-id').value = d.id;
+                document.getElementById('edit-make').value = d.make;
+                document.getElementById('edit-model').value = d.model;
+                document.getElementById('edit-type').value = d.type;
+                document.getElementById('edit-seats').value = d.seats;
+                document.getElementById('edit-price').value = d.price;
+                document.getElementById('edit-location').value = d.location;
+                document.getElementById('edit-status').value = d.status;
+                document.getElementById('edit-dialog').showModal();
+            });
+        });
+
+        // Klik på et tal i oversigten filtrerer tabellen på den status (klik igen = alle).
+        var statusFilter = document.querySelector('[data-table-filter="cars-table"]');
+        document.querySelectorAll('[data-stat-filter]').forEach(function (card) {
+            card.addEventListener('click', function () {
+                var value = card.dataset.statFilter;
+                statusFilter.value = statusFilter.value === value ? '' : value;
+                document.querySelectorAll('[data-stat-filter]').forEach(function (c) {
+                    c.classList.toggle('is-active', c.dataset.statFilter === statusFilter.value);
+                });
+                statusFilter.dispatchEvent(new Event('input'));
+            });
+        });
+    </script>
+}

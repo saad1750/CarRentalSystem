@@ -22,4 +22,10 @@ public record CustomerDto(
         c.DriversLicenceExpiry, c.Age, c.IsEligibleToRent);
 }
 
+// Medarbejder set udefra (admin-siden). Uden kodeord.
+public record EmployeeDto(int Id, string FullName, string Email, string AssignedLocation, DateTime CreatedAt)
+{
+    public static EmployeeDto From(Employee e) => new(e.Id, e.FullName, e.Email, e.AssignedLocation, e.CreatedAt);
+}
+
 public record LoginResponse(string Token, DateTime ExpiresAt, UserDto User);

@@ -7,8 +7,17 @@
 
 @* Søgning og AI-anbefaling går til Car Service via GraphQL (CarGraphQLClient). *@
 <section class="search-hero">
-    <h1>Lej en bil</h1>
-    <p>Søg blandt ledige biler – eller lad vores AI anbefale en bil ud fra jeres behov.</p>
+    @if (canBook)
+    {
+        <h1>Lej en bil</h1>
+        <p>Søg blandt ledige biler – eller lad vores AI anbefale en bil ud fra jeres behov.</p>
+    }
+    else
+    {
+        @* Personale: samme søgning, men uden booking og AI (det er kundens forløb). *@
+        <h1>Biloversigt</h1>
+        <p>Ledige biler lige nu – fx når en kunde i skranken spørger. Kunder booker selv online.</p>
+    }
 
     <form method="get" class="search-bar search-bar-4">
         <input type="hidden" asp-for="Sort" />
@@ -45,10 +54,13 @@
     </form>
 
     @* AI-anbefalingen ligger nu i den flydende knap nederst til højre (Shared/_AiWidget.cshtml). *@
-    <p class="ai-hint">
-        Usikker på hvilken bil I skal vælge?
-        <button type="button" class="btn btn-outline-gold btn-small" data-ai-open>@Icons.Sparkle Spørg vores AI</button>
-    </p>
+    @if (canBook)
+    {
+        <p class="ai-hint">
+            Usikker på hvilken bil I skal vælge?
+            <button type="button" class="btn btn-outline-gold btn-small" data-ai-open>@Icons.Sparkle Spørg vores AI</button>
+        </p>
+    }
 </section>
 
 @if (Model.Error is not null)

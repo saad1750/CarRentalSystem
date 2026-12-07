@@ -18,8 +18,10 @@ payment together.
 | Method | Endpoint | Access | Description |
 |---|---|---|---|
 | POST | `/api/v1/bookings` | Logged in | Create a booking. Body: `{ customerId, carId, startDate, endDate }`. Optional header `Idempotency-Key` |
-| POST | `/api/v1/bookings/{bookingId}/cancel` | Logged in | Cancel a booking |
+| POST | `/api/v1/bookings/{bookingId}/cancel` | Logged in | Cancel a booking. A customer may only cancel their own bookings (`403` otherwise); Admin and Employee may cancel all |
 | GET | `/api/v1/bookings/history/{customerId}` | Logged in | A customer's bookings |
+| GET | `/api/v1/bookings?view=&search=&customerId=&date=&page=&pageSize=` | Admin, Employee | Staff overview with paging. `view`: `pickups` (today), `returns` (today), `active` (car is out), `overdue`, `all`. `search` matches booking number or car. `pageSize` max 100. Total in the `X-Total-Count` header |
+| GET | `/api/v1/bookings/summary?date=` | Admin, Employee | Number of bookings in each view (for the tabs on the staff page) |
 | POST | `/api/v1/bookings/{bookingId}/confirm` | Admin, Employee | Confirm manually (normally done by the saga) |
 | POST | `/api/v1/bookings/{bookingId}/pickup` | Admin, Employee | Register pickup |
 | POST | `/api/v1/bookings/{bookingId}/return` | Admin, Employee | Register return |

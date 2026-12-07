@@ -19,6 +19,9 @@ public record CustomerInfo(
     int Id, string FullName, string Email, DateTime DateOfBirth, string DriversLicenceNumber,
     DateTime DriversLicenceExpiry, int Age, bool IsEligibleToRent);
 
+// Svar fra User Service (GET/POST /api/v1/users/employees, kun admin).
+public record EmployeeInfo(int Id, string FullName, string Email, string AssignedLocation, DateTime CreatedAt);
+
 // Resultat af et API-kald: enten en værdi, eller en fejl der kan vises til brugeren.
 public record ApiResult<T>(T? Value, string? Error)
 {

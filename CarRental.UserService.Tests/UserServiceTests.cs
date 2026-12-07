@@ -218,4 +218,101 @@ public class UserServiceTests
         Assert.That(customer.HasValidLicence, Is.False);
         Assert.That(customer.IsEligibleToRent, Is.False);
     }
+
+    // ---------- Medarbejdere (oprettes af admin) ----------
+
+    [Test]
+    public async Task CreateEmployee_GetsEmployeeRole_AndCanLogIn()
+    {
+        var employee = await _sut.CreateEmployeeAsync("Sara Skranke", " Sara@CarRental.dk ", "Secret123!", "København");
+
+        Assert.That(employee, Is.Not.Null);
+        Assert.That(employee!.Role, Is.EqualTo(CarRental.Shared.Enums.UserRole.Employee));
+        Assert.That(employee.Email, Is.EqualTo("sara@carrental.dk"));
+        Assert.That(employee.PasswordHash, Is.Not.EqualTo("Secret123!"));
+
+        var loggedIn = await _sut.LoginAsync("sara@carrental.dk", "Secret123!");
+        Assert.That(loggedIn, Is.InstanceOf<Employee>());
+    }
+
+    [Test]
+    public async Task CreateEmployee_EmailUsedByCustomer_ReturnsNull()
+    {
+        await _sut.RegisterCustomerAsync(NewCustomer("anna@test.dk", new DateTime(1995, 1, 1), DateTime.UtcNow.AddYears(5)), "pw1234");
+
+        var employee = await _sut.CreateEmployeeAsync("Anna", "anna@test.dk", "Secret123!", "København");
+
+        Assert.That(employee, Is.Null);
+        Assert.That(await _db.Employees.CountAsync(), Is.EqualTo(0));
+    }
+
+    [Test]
+    public async Task GetAllEmployees_ReturnsOnlyEmployees()
+    {
+        await _sut.RegisterCustomerAsync(NewCustomer("anna@test.dk", new DateTime(1995, 1, 1), DateTime.UtcNow.AddYears(5)), "pw1234");
+        await _sut.CreateEmployeeAsync("Bo", "bo@carrental.dk", "Secret123!", "København");
+
+        var employees = await _sut.GetAllEmployeesAsync();
+
+        Assert.That(employees.Select(e => e.Email), Is.EqualTo(new[] { "bo@carrental.dk" }));
+    }
+
+    [Test]
+    public async Task UpdateEmployee_ChangesDetails_AndKeepsPasswordWhenEmpty()
+    {
+        var employee = (await _sut.CreateEmployeeAsync("Bo", "bo@carrental.dk", "Secret123!", "København"))!;
+
+        var (result, updated) = await _sut.UpdateEmployeeAsync(employee.Id, "Bo Hansen", "bo.hansen@carrental.dk", "Aarhus", newPassword: null);
+
+        Assert.That(result, Is.EqualTo(CarRental.UserService.Services.EmployeeChange.Ok));
+        Assert.That(updated!.FullName, Is.EqualTo("Bo Hansen"));
+        Assert.That(updated.AssignedLocation, Is.EqualTo("Aarhus"));
+        Assert.That(await _sut.LoginAsync("bo.hansen@carrental.dk", "Secret123!"), Is.Not.Null);
+    }
+
+    [Test]
+    public async Task UpdateEmployee_NewPassword_OldNoLongerWorks()
+    {
+        var employee = (await _sut.CreateEmployeeAsync("Bo", "bo@carrental.dk", "Secret123!", "København"))!;
+
+        await _sut.UpdateEmployeeAsync(employee.Id, "Bo", "bo@carrental.dk", "København", newPassword: "NytKode456!");
+
+        Assert.That(await _sut.LoginAsync("bo@carrental.dk", "Secret123!"), Is.Null);
+        Assert.That(await _sut.LoginAsync("bo@carrental.dk", "NytKode456!"), Is.Not.Null);
+    }
+
+    [Test]
+    public async Task UpdateEmployee_EmailOfAnotherUser_IsRejected()
+    {
+        await _sut.RegisterCustomerAsync(NewCustomer("anna@test.dk", new DateTime(1995, 1, 1), DateTime.UtcNow.AddYears(5)), "pw1234");
+        var employee = (await _sut.CreateEmployeeAsync("Bo", "bo@carrental.dk", "Secret123!", "København"))!;
+
+        var (result, _) = await _sut.UpdateEmployeeAsync(employee.Id, "Bo", "anna@test.dk", "København", null);
+
+        Assert.That(result, Is.EqualTo(CarRental.UserService.Services.EmployeeChange.EmailTaken));
+    }
+
+    [Test]
+    public async Task UpdateOrDelete_CustomerId_IsNotFound()
+    {
+        // Kun medarbejdere kan rettes/slettes her – en kunde (eller admin) kan ikke rammes via disse metoder.
+        var customer = (await _sut.RegisterCustomerAsync(NewCustomer("anna@test.dk", new DateTime(1995, 1, 1), DateTime.UtcNow.AddYears(5)), "pw1234"))!;
+
+        var (result, _) = await _sut.UpdateEmployeeAsync(customer.Id, "X", "x@test.dk", "København", null);
+
+        Assert.That(result, Is.EqualTo(CarRental.UserService.Services.EmployeeChange.NotFound));
+        Assert.That(await _sut.DeleteEmployeeAsync(customer.Id), Is.False);
+        Assert.That(await _db.Customers.CountAsync(), Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task DeleteEmployee_RemovesEmployee_WhoCanNoLongerLogIn()
+    {
+        var employee = (await _sut.CreateEmployeeAsync("Bo", "bo@carrental.dk", "Secret123!", "København"))!;
+
+        var deleted = await _sut.DeleteEmployeeAsync(employee.Id);
+
+        Assert.That(deleted, Is.True);
+        Assert.That(await _sut.LoginAsync("bo@carrental.dk", "Secret123!"), Is.Null);
+    }
 }

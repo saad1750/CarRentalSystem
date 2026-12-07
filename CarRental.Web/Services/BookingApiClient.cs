@@ -30,9 +30,16 @@ public record BookingInfo(
     string? FailureReason,
     CarType CarType = CarType.Economy,
     bool RefundRequired = false,
-    int DurationInDays = 0);
+    int DurationInDays = 0,
+    int CustomerId = 0);
 
 public record BookingCallResult(BookingInfo? Booking, string? Error);
+
+// Én side af personalets booking-oversigt (GET /api/v1/bookings). TotalCount kommer fra X-Total-Count.
+public record BookingPage(List<BookingInfo> Items, int TotalCount, int Page, int PageSize)
+{
+    public int TotalPages => PageSize <= 0 ? 0 : (int)Math.Ceiling(TotalCount / (double)PageSize);
+}
 
 // Taler med Booking Service gennem API Gateway (REST, versioneret: /api/v1/bookings).
 // BearerTokenHandler sætter automatisk brugerens JWT på hvert kald (se Program.cs).
@@ -77,6 +84,28 @@ public class BookingApiClient
 
     public Task<BookingCallResult> ReturnAsync(int bookingId, CancellationToken ct = default) =>
         PostActionAsync(bookingId, "return", ct);
+
+    // Kun personale: alle bookinger i en visning (pickups/returns/active/overdue/all), side for side.
+    public async Task<BookingPage> SearchAsync(string view, string? search, IEnumerable<int> customerIds,
+        int page, int pageSize, CancellationToken ct = default)
+    {
+        var query = new List<string> { $"view={Uri.EscapeDataString(view)}", $"page={page}", $"pageSize={pageSize}" };
+        if (!string.IsNullOrWhiteSpace(search))
+            query.Add($"search={Uri.EscapeDataString(search.Trim())}");
+        query.AddRange(customerIds.Select(id => $"customerId={id}"));
+
+        using var response = await _http.GetAsync($"api/v1/bookings?{string.Join('&', query)}", ct);
+        response.EnsureSuccessStatusCode();
+
+        var items = await response.Content.ReadFromJsonAsync<List<BookingInfo>>(cancellationToken: ct) ?? new();
+        var total = response.Headers.TryGetValues("X-Total-Count", out var values) && int.TryParse(values.FirstOrDefault(), out var t)
+            ? t : items.Count;
+        return new BookingPage(items, total, page, pageSize);
+    }
+
+    // Kun personale: antal bookinger pr. visning (til fanerne).
+    public async Task<Dictionary<string, int>> GetSummaryAsync(CancellationToken ct = default) =>
+        await _http.GetFromJsonAsync<Dictionary<string, int>>("api/v1/bookings/summary", ct) ?? new();
 
     public async Task<List<BookingInfo>> GetHistoryAsync(int customerId, CancellationToken ct = default)
     {

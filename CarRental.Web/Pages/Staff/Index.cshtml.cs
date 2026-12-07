@@ -5,10 +5,14 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace CarRental.Web.Pages.Staff;
 
-// Personale (Admin/Employee): se kunder og deres bookinger, bekræft afhentning og aflevering.
+// Personalets overblik (Admin/Employee): dagens afhentninger og afleveringer, biler ude nu,
+// forsinkede og alle bookinger. Bookinger bekræftes automatisk af betalingen (saga) –
+// personalet registrerer udlevering og aflevering og håndterer undtagelser.
 [Authorize(Roles = "Admin,Employee")]
 public class IndexModel : PageModel
 {
+    private const int PageSize = 15;
+
     private readonly UserApiClient _users;
     private readonly BookingApiClient _bookings;
 
@@ -18,35 +22,54 @@ public class IndexModel : PageModel
         _bookings = bookings;
     }
 
-    [BindProperty(SupportsGet = true)]
-    public int? CustomerId { get; set; }
+    public static readonly (string Key, string Label, string Hint)[] Views =
+    {
+        ("pickups", "Afhentes i dag", "Kunder der kommer og henter i dag. Tjek kørekort og ID, gennemgå bilen og giv nøglerne."),
+        ("returns", "Afleveres i dag", "Biler der kommer tilbage i dag. Tjek for skader, benzin og kilometer."),
+        ("active", "Ude nu", "Alle biler der er udleveret og endnu ikke afleveret."),
+        ("overdue", "Forsinkede", "Skulle være afleveret, men er det ikke. Kontakt kunden."),
+        ("all", "Alle bookinger", "Hele bookinglisten, nyeste først.")
+    };
 
-    public List<CustomerInfo> Customers { get; private set; } = new();
-    public CustomerInfo? Selected { get; private set; }
-    public List<BookingInfo> Bookings { get; private set; } = new();
+    [BindProperty(SupportsGet = true, Name = "view")] public string Tab { get; set; } = "pickups";
+    [BindProperty(SupportsGet = true)] public string? Search { get; set; }
+    [BindProperty(SupportsGet = true, Name = "p")] public int PageNumber { get; set; } = 1;
+
+    public BookingPage Result { get; private set; } = new(new(), 0, 1, PageSize);
+    public Dictionary<string, int> Counts { get; private set; } = new();
+    public Dictionary<int, CustomerInfo> Customers { get; private set; } = new();
     public string? Error { get; private set; }
 
-    [TempData] public string? Message { get; set; }
     [TempData] public string? ActionError { get; set; }
+
+    public string CurrentHint => Views.FirstOrDefault(v => v.Key == Tab).Hint ?? "";
 
     public async Task OnGetAsync(CancellationToken ct)
     {
+        if (Views.All(v => v.Key != Tab))
+            Tab = "pickups";
+
+        // Kundernes navn og "må leje" ligger i User Service. Bruges til visning og til at søge på navn.
         var customers = await _users.GetAllCustomersAsync(ct);
-        Customers = (customers.Value ?? new()).OrderBy(c => c.FullName).ToList();
+        Customers = (customers.Value ?? new()).ToDictionary(c => c.Id);
         Error = customers.Error;
 
-        if (CustomerId is not > 0)
-            return;
+        var text = Search?.Trim() ?? "";
+        var matchingCustomers = text.Length < 2
+            ? Enumerable.Empty<int>()
+            : Customers.Values
+                .Where(c => c.FullName.Contains(text, StringComparison.OrdinalIgnoreCase)
+                            || c.Email.Contains(text, StringComparison.OrdinalIgnoreCase))
+                .Select(c => c.Id);
 
-        Selected = Customers.FirstOrDefault(c => c.Id == CustomerId);
         try
         {
-            Bookings = (await _bookings.GetHistoryAsync(CustomerId.Value, ct))
-                .OrderByDescending(b => b.StartDate).ToList();
+            Result = await _bookings.SearchAsync(Tab, text, matchingCustomers, Math.Max(1, PageNumber), PageSize, ct);
+            Counts = await _bookings.GetSummaryAsync(ct);
         }
         catch (HttpRequestException)
         {
-            Error ??= "Kunne ikke hente kundens bookinger lige nu.";
+            Error ??= "Kunne ikke hente bookinger lige nu.";
         }
     }
 
@@ -56,17 +79,22 @@ public class IndexModel : PageModel
         var (result, done) = command switch
         {
             "confirm" => (await _bookings.ConfirmAsync(bookingId, ct), "bekræftet"),
-            "pickup" => (await _bookings.PickupAsync(bookingId, ct), "registreret som afhentet"),
+            "pickup" => (await _bookings.PickupAsync(bookingId, ct), "udleveret til kunden"),
             "return" => (await _bookings.ReturnAsync(bookingId, ct), "registreret som afleveret"),
             "cancel" => (await _bookings.CancelAsync(bookingId, ct), "annulleret"),
             _ => (new BookingCallResult(null, "Ukendt handling."), "")
         };
 
         if (result.Booking is not null)
-            Message = $"Booking {bookingId} er {done}.";
+            TempData["Toast"] = $"Booking {bookingId} er {done}.";
         else
             ActionError = result.Error;
 
-        return RedirectToPage(new { customerId = CustomerId });
+        return RedirectToPage(new { view = Tab, search = Search, p = PageNumber });
     }
+
+    public CustomerInfo? CustomerOf(BookingInfo b) => Customers.GetValueOrDefault(b.CustomerId);
+
+    public static bool IsOverdue(BookingInfo b) =>
+        b.Status == BookingStatus.PickedUp && b.EndDate.ToUniversalTime() < DateTime.UtcNow;
 }
