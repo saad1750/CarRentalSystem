@@ -361,10 +361,14 @@ components:
           payload:
             bookingId: 11
             customerId: 1
-            customerEmail: ''
+            customerEmail: lars@test.dk
+            customerName: Lars Pedersen
             carId: 7
-            startDate: '2027-01-10T10:00:00'
-            endDate: '2027-01-12T10:00:00'
+            carMake: BMW
+            carModel: 5 Series
+            pickupLocation: København
+            startDate: '2027-01-11T09:00:00Z'
+            endDate: '2027-01-13T09:00:00Z'
             totalPrice: 2198
 
     BookingCancelled:
@@ -463,17 +467,31 @@ components:
           description: Id of the customer in User Service.
         customerEmail:
           type: string
-          description: Always empty. Notification Service looks the e-mail up in User Service.
+          description: Customer's e-mail, fetched from User Service when the booking is confirmed. Empty if User Service did not answer – then no e-mail is sent.
+        customerName:
+          type: string
+          description: Customer's full name (since Shared 2.1.0).
         carId:
           type: integer
           format: int32
           description: Id of the car in Car Service.
+        carMake:
+          type: string
+          description: Car make from the booking snapshot (since Shared 2.1.0).
+        carModel:
+          type: string
+          description: Car model from the booking snapshot (since Shared 2.1.0).
+        pickupLocation:
+          type: string
+          description: Where the car is picked up (since Shared 2.1.0).
         startDate:
           type: string
-          description: Pickup time, local time at the rental location, without time zone (e.g. 2027-01-10T10:00:00).
+          format: date-time
+          description: Pickup time in UTC (10:00 Danish time, e.g. 2027-01-11T09:00:00Z).
         endDate:
           type: string
-          description: Return time, local time at the rental location, without time zone.
+          format: date-time
+          description: Return time in UTC.
         totalPrice:
           type: number
           description: Total price in DKK, locked on the booking when it was created (snapshot).

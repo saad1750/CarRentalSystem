@@ -6,7 +6,7 @@ no REST endpoints of its own and no database.
 ## Responsibilities
 
 - Listen for `booking.confirmed` from Booking Service
-- Send the confirmation on every channel: email and SMS
+- Send the confirmation by e-mail, in Danish, with car, pickup/return time, place and price
 - Retry a failed sending without affecting the booking
 
 ## Events (RabbitMQ)
@@ -22,12 +22,16 @@ The message format is described in [`../CarRental.BookingService/asyncapi.yaml`]
 
 ## Sending and retries
 
-Each channel is an `INotificationSender` (`EmailNotificationSender`, `SmsNotificationSender`).
+Each channel is an `INotificationSender`. Today there is one: `EmailNotificationSender` (customers have
+no phone number in the system, so there is no SMS channel). The e-mail address and name come with the
+event (Booking Service fetches them from User Service); without an e-mail nothing is sent, and a warning
+is logged.
 A channel that fails is tried up to 3 times with 2 seconds between attempts. If one channel keeps
 failing, the other channels are still sent, and the message is still acknowledged, so it is not
 handled again and again.
 
-The senders only write to the log for now. A real email or SMS provider can be plugged in by adding a
+The e-mail is simulated: it is written to the log (`docker compose logs notification-service`).
+A real e-mail provider (or an SMS channel) can be plugged in by adding a
 new `INotificationSender`, without changing the rest of the service.
 
 ## Data

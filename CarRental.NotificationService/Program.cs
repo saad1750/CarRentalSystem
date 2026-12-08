@@ -59,9 +59,10 @@ static void AddNotificationCore(IServiceCollection services, IConfiguration conf
 {
     // Ingen database registreret — krav siger ingen egen database.
     services.AddSingleton<INotificationService, NotificationService>();
+    // Kun e-mail: kunderne har ikke et telefonnummer i systemet. En SMS-kanal kan tilføjes
+    // som en ny INotificationSender uden at ændre resten.
     services.AddSingleton<INotificationSender, EmailNotificationSender>();
-    services.AddSingleton<INotificationSender, SmsNotificationSender>();
     services.AddSingleton<BookingConfirmedHandler>();
 
     services.Configure<RabbitMqOptions>(configuration.GetSection(RabbitMqOptions.SectionName));
-}
+}

@@ -22,6 +22,17 @@ public class EmployeeEndpointSecurityTests
         Assert.That(method.GetCustomAttribute<AllowAnonymousAttribute>(), Is.Null);
     }
 
+    [Test]
+    public void ContactEndpoint_OnlyForServiceTokens()
+    {
+        // Kundens navn og e-mail: kun Booking Service' service-token, ikke kunder, personale eller anonyme.
+        var method = typeof(UserController).GetMethod(nameof(UserController.GetContact))!;
+        var roles = method.GetCustomAttributes<AuthorizeAttribute>().Select(a => a.Roles).ToList();
+
+        Assert.That(roles, Is.EqualTo(new[] { "Service" }));
+        Assert.That(method.GetCustomAttribute<AllowAnonymousAttribute>(), Is.Null);
+    }
+
     [TestCase(typeof(UserController.CreateEmployeeRequest))]
     [TestCase(typeof(UserController.UpdateEmployeeRequest))]
     public void EmployeeRequests_HaveNoRoleField(Type requestType)

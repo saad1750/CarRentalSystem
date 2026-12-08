@@ -68,6 +68,46 @@ public class NotificationServiceTests
         Assert.That(email.Calls, Is.EqualTo(1));
     }
 
+    // ---------- Indholdet af bekræftelsen ----------
+
+    private static readonly BookingConfirmedEvent FullEvent = new()
+    {
+        BookingId = 12,
+        CustomerId = 1,
+        CustomerEmail = "lars@test.dk",
+        CustomerName = "Lars Pedersen",
+        CarId = 3,
+        CarMake = "Toyota",
+        CarModel = "Corolla",
+        PickupLocation = "København",
+        StartDate = new DateTime(2027, 1, 11, 9, 0, 0, DateTimeKind.Utc), // kl. 10 dansk tid
+        EndDate = new DateTime(2027, 1, 13, 9, 0, 0, DateTimeKind.Utc),
+        TotalPrice = 2274m
+    };
+
+    [Test]
+    public void Confirmation_IsInDanish_WithCarDatesAndPrice()
+    {
+        var (subject, body) = NotificationSvc.ComposeConfirmation(FullEvent);
+
+        Assert.That(subject, Is.EqualTo("Din booking af Toyota Corolla er bekræftet (booking 12)"));
+        Assert.That(body, Does.Contain("Hej Lars Pedersen"));
+        Assert.That(body, Does.Contain("Afhentning: 11-01-2027 kl. 10:00, København"));
+        Assert.That(body, Does.Contain("Aflevering: 13-01-2027 kl. 10:00"));
+        Assert.That(body, Does.Contain("Pris i alt: 2.274,00 kr."));
+    }
+
+    [Test]
+    public async Task NoEmail_NothingIsSent_AndNoException()
+    {
+        var email = new ScriptedSender("Email", true);
+        var evt = new BookingConfirmedEvent { BookingId = 5, CustomerEmail = "" };
+
+        await CreateSut(email).NotifyBookingConfirmedAsync(evt);
+
+        Assert.That(email.Calls, Is.EqualTo(0));
+    }
+
     // Falsk afsender: returnerer resultaterne i rækkefølge (den sidste gentages).
     private sealed class ScriptedSender : INotificationSender
     {
@@ -91,4 +131,4 @@ public class NotificationServiceTests
             return Task.FromResult(result);
         }
     }
-}
+}

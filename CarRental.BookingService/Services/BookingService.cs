@@ -273,11 +273,20 @@ public class BookingService : IBookingService
         // Sendes kun første gang bookingen bliver bekræftet, så kunden kun får én mail.
         if (confirmedNow)
         {
+            // Navn og e-mail til bekræftelsen. Svarer User Service ikke, sendes eventet alligevel
+            // (bookingen er bekræftet); Notification Service springer så over og logger det.
+            var customer = await _userServiceClient.GetCustomerAsync(booking.CustomerId);
+
             await _eventPublisher.PublishBookingConfirmedAsync(new BookingConfirmedEvent
             {
                 BookingId = booking.Id,
                 CustomerId = booking.CustomerId,
+                CustomerEmail = customer?.Email ?? string.Empty,
+                CustomerName = customer?.FullName ?? string.Empty,
                 CarId = booking.CarId,
+                CarMake = booking.CarMake,
+                CarModel = booking.CarModel,
+                PickupLocation = booking.PickupLocation,
                 StartDate = booking.StartDate,
                 EndDate = booking.EndDate,
                 TotalPrice = booking.TotalPrice

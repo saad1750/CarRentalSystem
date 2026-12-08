@@ -387,6 +387,35 @@ public class BookingServiceTests
     }
 
     [Test]
+    public async Task ConfirmBooking_EventCarriesCustomerEmailAndCar()
+    {
+        // Notification Service skal kunne skrive "Din booking af Toyota Corolla ..." til den rigtige e-mail.
+        var booking = (await _sut.CreateBookingAsync(CustomerId, CarId, DateTime.UtcNow.AddDays(10), DateTime.UtcNow.AddDays(12))).Booking!;
+
+        await _sut.ConfirmBookingAsync(booking.Id);
+
+        var evt = _events.Published.Single();
+        Assert.That(evt.CustomerEmail, Is.EqualTo(_users.Email));
+        Assert.That(evt.CustomerName, Is.EqualTo(_users.FullName));
+        Assert.That(evt.CarMake, Is.EqualTo("Toyota"));
+        Assert.That(evt.CarModel, Is.EqualTo("Corolla"));
+        Assert.That(evt.PickupLocation, Is.EqualTo("København"));
+    }
+
+    [Test]
+    public async Task ConfirmBooking_UserServiceDown_StillConfirmsAndPublishes()
+    {
+        var booking = (await _sut.CreateBookingAsync(CustomerId, CarId, DateTime.UtcNow.AddDays(10), DateTime.UtcNow.AddDays(12))).Booking!;
+        _users.Available = false;
+
+        await _sut.ConfirmBookingAsync(booking.Id);
+
+        // Bookingen må aldrig afhænge af notifikationen.
+        Assert.That(booking.Status, Is.EqualTo(BookingStatus.Confirmed));
+        Assert.That(_events.Published.Single().CustomerEmail, Is.Empty);
+    }
+
+    [Test]
     public async Task ConfirmBooking_SameMessageTwice_PublishesOnlyOnce()
     {
         // RabbitMQ kan levere samme besked to gange.
@@ -826,6 +855,14 @@ public class FakeUserServiceClient : IUserServiceClient
     public bool IsEligible { get; set; } = true;
     public string? Reason { get; set; }
     public DateTime? LastValidUntil { get; private set; }
+    public string FullName { get; set; } = "Lars Pedersen";
+    public string Email { get; set; } = "lars@test.dk";
+
+    // Sæt til false for at simulere, at User Service er nede.
+    public bool Available { get; set; } = true;
+
+    public Task<CustomerContact?> GetCustomerAsync(int customerId) =>
+        Task.FromResult(Available ? new CustomerContact(customerId, FullName, Email) : null);
 
     public Task<CustomerEligibilityDto?> CheckEligibilityAsync(int customerId, DateTime validUntil)
     {

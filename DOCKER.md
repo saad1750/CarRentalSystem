@@ -48,7 +48,7 @@ docker compose down           # stop (tilføj -v for at slette DB-data)
 |---|---|---|---|
 | `payment.succeeded` | Payment | `booking-service.payment-events` | Booking → bekræfter booking |
 | `payment.failed` | Payment | `booking-service.payment-events` | Booking → Failed + frigiver bil |
-| `booking.confirmed` | Booking | `notification-service.booking-confirmed` | Notification → email/SMS |
+| `booking.confirmed` | Booking | `notification-service.booking-confirmed` | Notification → bekræftelse på e-mail |
 
 - Alt publiceres til topic-exchangen `carrental.events`. Hver consumer har sin egen durable kø, så nye services kan lytte med uden at ændre afsenderen.
 - Beskeder er persistente og ack'es først efter behandling: er en consumer nede, venter beskederne i køen.

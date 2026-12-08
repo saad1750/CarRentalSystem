@@ -1,6 +1,7 @@
 namespace CarRental.NotificationService.Services;
 
-// MIDLERTIDIG: logger bare i stedet for at sende. Skift til rigtig udbyder senere.
+// Simuleret: skriver e-mailen i loggen i stedet for at sende den. En rigtig udbyder
+// (fx SendGrid eller SMTP) kan sættes ind her uden at ændre resten af servicen.
 public class EmailNotificationSender : INotificationSender
 {
     private readonly ILogger<EmailNotificationSender> _logger;
@@ -14,7 +15,7 @@ public class EmailNotificationSender : INotificationSender
 
     public Task<bool> SendAsync(string recipient, string subject, string body)
     {
-        _logger.LogInformation("Email to {Recipient}: {Subject}", recipient, subject);
+        _logger.LogInformation("Email to {Recipient}: {Subject}\n{Body}", recipient, subject, body);
         return Task.FromResult(true);
     }
 }
