@@ -88,7 +88,7 @@ public class BookingFlowSystemTests
         var token = await LoginAsync(EligibleCustomerEmail, TestPassword);
 
         // 1. Opret booking (Booking -> User + Car via REST).
-        var start = DateTime.UtcNow.Date.AddDays(Random.Shared.Next(60, 300));
+        var start = OpenPeriodStart(DateTime.UtcNow.Date.AddDays(Random.Shared.Next(60, 300)), days: 2);
         var bookingResponse = await SendAsync(HttpMethod.Post, $"{BookingUrl}/api/v1/bookings", token,
             new { customerId = EligibleCustomerId, carId = car.Id, startDate = start, endDate = start.AddDays(2) });
 
@@ -134,7 +134,7 @@ public class BookingFlowSystemTests
 
         // Admin booker på vegne af kunden, så det er alderskravet (ikke adgangen), der testes.
         var adminToken = await LoginAsync(AdminEmail, TestPassword);
-        var start = DateTime.UtcNow.Date.AddDays(30);
+        var start = OpenPeriodStart(DateTime.UtcNow.Date.AddDays(30), days: 1);
         var response = await SendAsync(HttpMethod.Post, $"{BookingUrl}/api/v1/bookings", adminToken,
             new { customerId = UnderageCustomerId, carId = cars![0].Id, startDate = start, endDate = start.AddDays(1) });
 
@@ -269,6 +269,14 @@ public class BookingFlowSystemTests
     }
 
     // ---------- helpers ----------
+
+    // Lukket om søndagen: flyt starten, så hverken afhentning eller aflevering er en søndag.
+    private static DateTime OpenPeriodStart(DateTime start, int days)
+    {
+        while (start.DayOfWeek == DayOfWeek.Sunday || start.AddDays(days).DayOfWeek == DayOfWeek.Sunday)
+            start = start.AddDays(1);
+        return start;
+    }
 
     // POST /api/v1/auth/login hos User Service -> JWT.
     private async Task<string> LoginAsync(string email, string password)

@@ -39,11 +39,13 @@ public class CreateModel : PageModel
     public async Task OnGetAsync(int carId, DateTime? start, DateTime? end, CancellationToken ct)
     {
         var validPeriod = start is not null && end is not null && end > start && start.Value.Date >= DateTime.Today;
+        // Forslag uden datoer: om en uge i tre dage – flyttet, så ingen af dagene er en søndag.
+        var suggestedStart = SiteInfo.NextOpenDay(DateTime.Today.AddDays(7));
         Input = new InputModel
         {
             CarId = carId,
-            StartDate = validPeriod ? start!.Value.Date : DateTime.Today.AddDays(7),
-            EndDate = validPeriod ? end!.Value.Date : DateTime.Today.AddDays(10),
+            StartDate = validPeriod ? start!.Value.Date : suggestedStart,
+            EndDate = validPeriod ? end!.Value.Date : SiteInfo.NextOpenDay(suggestedStart.AddDays(3)),
             IdempotencyKey = Guid.NewGuid().ToString()
         };
         await LoadCarAsync(ct);
@@ -57,6 +59,10 @@ public class CreateModel : PageModel
             ModelState.AddModelError("Input.StartDate", "Startdatoen kan ikke ligge i fortiden.");
         if (Input.EndDate <= Input.StartDate)
             ModelState.AddModelError("Input.EndDate", "Slutdato skal være efter startdato.");
+        if (SiteInfo.IsClosed(Input.StartDate))
+            ModelState.AddModelError("Input.StartDate", SiteInfo.ClosedDayMessage);
+        if (SiteInfo.IsClosed(Input.EndDate))
+            ModelState.AddModelError("Input.EndDate", SiteInfo.ClosedDayMessage);
         if (!ModelState.IsValid)
             return Page();
 

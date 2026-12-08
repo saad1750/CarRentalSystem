@@ -35,5 +35,6 @@ public interface IUserService
     Task<bool> DeleteEmployeeAsync(int employeeId);
 
     // Krav: 21+ og gyldigt kørekort — kaldes af Booking Service før en booking oprettes.
-    Task<CustomerEligibilityDto> CheckEligibilityAsync(int customerId);
+    // validUntil = lejeperiodens slutdato: kørekortet skal gælde, indtil bilen afleveres.
+    Task<CustomerEligibilityDto> CheckEligibilityAsync(int customerId, DateTime? validUntil = null);
 }

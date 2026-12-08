@@ -1,0 +1,113 @@
+@page
+@using Microsoft.AspNetCore.Authorization
+@using CarRental.Web.Services
+@attribute [AllowAnonymous]
+@{
+    ViewData["Title"] = "Spørgsmål og svar";
+    ViewData["FullWidth"] = true;
+
+    // Spørgsmål og svar pr. emne. Svarene skal passe med systemets regler
+    // (21 år, kørekort, 48 timers gratis annullering, 25 % gebyr, afhentning kl. 10:00).
+    var sections = new (string Id, string Title, (string Q, string A)[] Items)[]
+    {
+        ("booking", "Booking", new[]
+        {
+            ("Hvordan lejer jeg en bil?",
+             "Gå til \"Book bil\", vælg hvornår du vil hente og aflevere bilen, og find en bil, der passer. Opret en konto eller log ind, og betal med det samme. Når betalingen er gået igennem, er bookingen bekræftet, og du får en bekræftelse på e-mail."),
+            ("Kan jeg få hjælp til at vælge bil?",
+             "Ja. Tryk på \"Få en anbefaling\" nederst på siden, og beskriv turen med dine egne ord – fx \"weekendtur til Skagen med fire voksne og meget bagage\". Vores AI-rådgiver foreslår de biler, der passer bedst, og forklarer hvorfor."),
+            ("Hvornår henter og afleverer jeg bilen?",
+             $"Bilen hentes og afleveres kl. 10:00 på de valgte datoer hos os på {SiteInfo.Address}. Vi har lukket om søndagen, så bilen kan ikke hentes eller afleveres den dag."),
+            ("Kan jeg ændre min booking?",
+             "En booking kan ikke ændres. Annullér den under \"Mine bookinger\", og book en ny med de rigtige datoer eller en anden bil. Se reglerne for annullering herunder.")
+        }),
+        ("krav", "Krav til føreren", new[]
+        {
+            ("Hvor gammel skal jeg være?",
+             "Du skal være mindst 21 år for at leje en bil hos os."),
+            ("Hvilket kørekort skal jeg have?",
+             "Du skal have et gyldigt dansk kørekort. Det skal gælde i hele lejeperioden – også den dag, du afleverer bilen. Udløber dit kørekort undervejs, kan du ikke booke perioden."),
+            ("Hvad skal jeg have med, når jeg henter bilen?",
+             "Dit fysiske kørekort og et billed-ID. Vi sammenligner dem med de oplysninger, du har skrevet i din profil, før bilen udleveres."),
+            ("Hvorfor skal jeg skrive mit kørekortnummer?",
+             "Så vi kan tjekke, at du må leje bilen, allerede når du booker – og så det går hurtigt ved skranken, når du henter den.")
+        }),
+        ("betaling", "Priser og betaling", new[]
+        {
+            ("Hvad koster det at leje en bil?",
+             "Prisen er bilens pris pr. dag gange antal dage. Du ser den samlede pris, før du betaler, og der kommer ingen skjulte gebyrer bagefter."),
+            ("Hvordan betaler jeg?",
+             "Med betalingskort på siden \"Betaling\" lige efter, at du har booket. Bookingen er først bekræftet, når betalingen er gået igennem."),
+            ("Kan jeg komme til at betale to gange?",
+             "Nej. Trykker du to gange på \"Betal\", eller går forbindelsen tabt undervejs, bliver du kun trukket én gang for bookingen.")
+        }),
+        ("annullering", "Annullering", new[]
+        {
+            ("Kan jeg annullere min booking?",
+             "Ja, under \"Mine bookinger\" – helt frem til du henter bilen. Når bilen er hentet, kan bookingen ikke annulleres."),
+            ("Koster det noget at annullere?",
+             "Det er gratis at annullere indtil 48 timer før afhentning. Annullerer du senere, er der et gebyr på 25 % af prisen."),
+            ("Hvornår får jeg mine penge tilbage?",
+             "Med det samme, du annullerer, sender vi pengene tilbage til dit kort – minus et eventuelt gebyr. Hvor hurtigt de står på kontoen, afhænger af din bank.")
+        }),
+        ("afhentning", "Afhentning og aflevering", new[]
+        {
+            ("Hvad sker der, når jeg henter bilen?",
+             "En medarbejder tjekker dit kørekort og ID og gennemgår bilen sammen med dig, så eventuelle ridser og buler er noteret, før du kører."),
+            ("Hvad hvis jeg ikke kan nå at aflevere til tiden?",
+             $"Kontakt os hurtigst muligt på {SiteInfo.Phone}, så finder vi en løsning. Bilen kan være booket af en anden kunde lige efter dig."),
+            ("Hvad sker der, hvis bilen bliver skadet?",
+             "Fortæl det, når du afleverer bilen. Vi gennemgår den sammen med dig og sender den på værksted, hvis det er nødvendigt.")
+        }),
+        ("konto", "Konto og login", new[]
+        {
+            ("Kan jeg logge ind med Google?",
+             "Ja. Første gang skal du udfylde fødselsdato og kørekort under \"Profil\", fordi Google ikke kender dem. Derefter kan du booke som alle andre."),
+            ("Hvilke krav er der til mit kodeord?",
+             "Mindst 8 tegn. Undgå almindelige kodeord som \"12345678\" eller \"password\", og brug ikke din e-mail i kodeordet. Et langt kodeord – fx en kort sætning – er det sikreste."),
+            ("Hvorfor kan jeg ikke logge ind?",
+             $"Har du skrevet forkert kodeord fem gange, spærrer vi for flere forsøg i 15 minutter for at beskytte din konto. Vent lidt og prøv igen, eller kontakt os på {SiteInfo.Email}.")
+        })
+    };
+}
+
+<section class="page-banner">
+    <p class="eyebrow">Hjælp</p>
+    <h1>Spørgsmål og svar</h1>
+    <span class="gold-line"></span>
+</section>
+
+<section class="section">
+    <div class="section-inner faq-layout">
+        <nav class="faq-nav" aria-label="Emner">
+            <h2>Indhold</h2>
+            <ul>
+                @foreach (var s in sections)
+                {
+                    <li><a href="#@s.Id">@s.Title</a></li>
+                }
+            </ul>
+        </nav>
+
+        <div class="faq-content">
+            @foreach (var s in sections)
+            {
+                <section class="faq-section" id="@s.Id">
+                    <h2>@s.Title</h2>
+                    @foreach (var (q, a) in s.Items)
+                    {
+                        <details class="faq-item">
+                            <summary>@q</summary>
+                            <p>@a</p>
+                        </details>
+                    }
+                </section>
+            }
+
+            <div class="faq-contact">
+                <h2>Fandt du ikke svaret?</h2>
+                <p class="muted">Ring på <a href="@SiteInfo.PhoneLink">@SiteInfo.Phone</a> eller skriv til <a href="mailto:@SiteInfo.Email">@SiteInfo.Email</a>.</p>
+            </div>
+        </div>
+    </div>
+</section>

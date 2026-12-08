@@ -158,6 +158,8 @@ public class BookingApiClient
         "End date must be after start date." => "Afleveringsdatoen skal være efter afhentningsdatoen.",
         "Customer is under 21 years old" => "Du skal være mindst 21 år for at leje en bil.",
         "Customer does not have a valid driver's licence" => "Du skal have et gyldigt kørekort for at leje en bil. Tjek din profil.",
+        "Pickup and return are not possible on Sundays (closed)." => "Vi har lukket om søndagen, så bilen kan ikke hentes eller afleveres den dag.",
+        "Driver's licence expires before the rental period ends" => "Dit kørekort udløber, før bilen skal afleveres. Det skal gælde hele lejeperioden. Tjek din profil.",
         _ => message
     };
 }

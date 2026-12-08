@@ -65,7 +65,7 @@
                     <span asp-validation-for="Input.EndDate" class="field-error"></span>
                 </div>
             </div>
-            <p class="muted small">Afhentning og aflevering kl. 10:00 på @(Model.Car?.Location ?? "udlejningsstedet").</p>
+            <p class="muted small">Afhentning og aflevering kl. 10:00 på @(Model.Car?.Location ?? "udlejningsstedet"). Lukket om søndagen.</p>
 
             @* Prisoversigt. Udregnes i browseren, mens man vælger datoer (samme regel som Booking Service). *@
             <div class="price-summary" id="price-summary" data-price="@(Model.Car?.PricePerDay.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "0")">

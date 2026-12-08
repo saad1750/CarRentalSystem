@@ -26,7 +26,7 @@ issues JWT tokens; all other services and the API Gateway validate them.
 | POST | `/api/v1/users/employees` | Admin | Create an employee. Body: `{ fullName, email, password, assignedLocation? }`. The role is always Employee and cannot be chosen by the client; an admin cannot be created through the API (the admin exists from the start). `409` if the email is taken |
 | PUT | `/api/v1/users/employees/{employeeId}` | Admin | Edit an employee (name, email, location). `password` is optional – empty keeps the current one. `404` if not an employee, `409` if the email is taken |
 | DELETE | `/api/v1/users/employees/{employeeId}` | Admin | Delete an employee. Only employees can be deleted here – never the admin or customers. An already issued JWT stays valid until it expires |
-| GET | `/api/v1/users/{customerId}/eligibility` | Service-to-service | 21+ and valid licence. Called by Booking Service without a user token |
+| GET | `/api/v1/users/{customerId}/eligibility?validUntil=` | Service-to-service | 21+ and valid licence. `validUntil` (optional) is the rental end date: the licence must be valid until the car is returned. Called by Booking Service without a user token |
 
 Send the token as `Authorization: Bearer <token>`. In Swagger (Development) use the
 **Authorize** button. Through the API Gateway the routes are the same (`/api/v1/auth/...`, `/api/v1/users/...`).

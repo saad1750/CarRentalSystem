@@ -56,6 +56,8 @@ builder.Services.AddDbContext<BookingDbContext>(options =>
 // Scoped: én DbContext pr. request (og pr. RabbitMQ-besked, se PaymentEventsConsumer).
 // CQRS: kommandoer (IBookingService) og forespørgsler (IBookingQueries) er adskilt.
 builder.Services.AddScoped<IBookingService, CarRental.BookingService.Services.BookingService>();
+// Lukket om søndagen: ingen afhentning eller aflevering (se Services/OpeningHours.cs).
+builder.Services.AddSingleton<OpeningHours>();
 builder.Services.AddScoped<IBookingQueries, BookingQueries>();
 builder.Services.AddSingleton<ICarServiceClient, CarServiceClient>();
 builder.Services.AddSingleton<IUserServiceClient, UserServiceClient>();
@@ -114,4 +116,4 @@ app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
-app.Run();
+app.Run();

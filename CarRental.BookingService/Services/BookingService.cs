@@ -29,14 +29,17 @@ public class BookingService : IBookingService
     private readonly IUserServiceClient _userServiceClient;
     private readonly IEventPublisher _eventPublisher;
     private readonly TimeSpan _paymentTimeout;
+    private readonly OpeningHours? _openingHours;
 
     public BookingService(
         BookingDbContext db,
         ICarServiceClient carServiceClient,
         IUserServiceClient userServiceClient,
         IEventPublisher eventPublisher,
-        IOptions<SagaOptions>? sagaOptions = null)
+        IOptions<SagaOptions>? sagaOptions = null,
+        OpeningHours? openingHours = null)
     {
+        _openingHours = openingHours;
         _db = db;
         _carServiceClient = carServiceClient;
         _userServiceClient = userServiceClient;
@@ -61,12 +64,17 @@ public class BookingService : IBookingService
         if (endDate <= startDate)
             return new BookingResult(false, "End date must be after start date.", null);
 
+        // Lukket om søndagen: ingen afhentning eller aflevering. Sat op i Program.cs; enhedstests
+        // uden OpeningHours tjekker det ikke, så deres tilfældige datoer ikke rammer en søndag.
+        if (_openingHours is not null && (!_openingHours.IsOpen(startDate) || !_openingHours.IsOpen(endDate)))
+            return new BookingResult(false, OpeningHours.ClosedMessage, null);
+
         // Krav: tjek om booking allerede findes.
         if (await HasOverlappingBookingAsync(customerId, carId, startDate, endDate))
             return new BookingResult(false, "An overlapping booking already exists for this car.", null);
 
-        // Krav: 21+ og gyldigt kørekort.
-        var eligibility = await _userServiceClient.CheckEligibilityAsync(customerId);
+        // Krav: 21+ og gyldigt kørekort – kørekortet skal gælde, indtil bilen afleveres.
+        var eligibility = await _userServiceClient.CheckEligibilityAsync(customerId, endDate);
         if (eligibility is null || !eligibility.IsEligible)
             return new BookingResult(false, eligibility?.Reason ?? "Customer is not eligible to rent.", null);
 

@@ -548,6 +548,9 @@ strong, b, th, label, .btn { font-weight: 600; }
 .price-summary-note .icon { color: var(--primary); margin-top: 1px; }
 
 /* ---------- Bekræftelse efter betaling ---------- */
+/* Bekræftelsesboksen (data-confirm): linjeskift i teksten vises, fx tjeklisten ved "Udlever". */
+#confirm-text { white-space: pre-line; text-align: left; }
+
 .confirm-card {
     max-width: 620px; margin: 0 auto 32px; text-align: center; background: var(--surface);
     border: 1px solid var(--border); border-radius: 12px; padding: 40px 32px;
@@ -677,3 +680,29 @@ a:focus-visible, button:focus-visible, select:focus-visible, summary:focus-visib
 .pager-number.current { background: var(--primary); border-color: var(--primary); color: var(--on-primary); font-weight: 700; }
 .pager-gap { color: var(--muted); padding: 0 2px; }
 .pager-info { margin-left: auto; font-size: .9rem; }
+
+/* ---------- Spørgsmål og svar (Pages/Faq.cshtml) ---------- */
+.faq-layout { display: grid; grid-template-columns: 240px 1fr; gap: 60px; align-items: start; }
+.faq-nav { position: sticky; top: 130px; }
+.faq-nav h2 { font-size: 1.6rem; margin: 0 0 16px; }
+.faq-nav ul { list-style: none; margin: 0; padding: 0 0 0 16px; border-left: 1px solid var(--border); }
+.faq-nav li { margin: 0 0 14px; }
+.faq-nav a { color: var(--primary); text-decoration: none; }
+.faq-nav a:hover { text-decoration: underline; }
+.faq-section { margin: 0 0 48px; scroll-margin-top: 130px; }
+.faq-section h2 { color: var(--primary); font-size: 2rem; margin: 0 0 20px; }
+.faq-item { border: 1px solid var(--border); background: var(--surface); margin: 0 0 10px; }
+.faq-item summary { cursor: pointer; list-style: none; padding: 20px 56px 20px 22px; font-weight: 600; position: relative; }
+.faq-item summary::-webkit-details-marker { display: none; }
+.faq-item summary::after { content: ""; position: absolute; right: 24px; top: 50%; width: 9px; height: 9px;
+    border-right: 2px solid var(--primary); border-bottom: 2px solid var(--primary); transform: translateY(-70%) rotate(45deg); transition: transform .2s; }
+.faq-item[open] summary::after { transform: translateY(-30%) rotate(-135deg); }
+.faq-item summary:hover { color: var(--primary); }
+.faq-item summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.faq-item p { margin: 0; padding: 0 22px 20px; color: var(--soft); line-height: 1.6; }
+.faq-contact { border-top: 1px solid var(--border); padding-top: 28px; }
+.faq-contact h2 { font-size: 1.5rem; margin: 0 0 8px; }
+@media (max-width: 860px) {
+    .faq-layout { grid-template-columns: 1fr; gap: 28px; }
+    .faq-nav { position: static; }
+}

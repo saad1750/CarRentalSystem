@@ -28,7 +28,10 @@
         <dl class="receipt">
             <dt>Navn</dt><dd>@User.Identity?.Name</dd>
             <dt>Email</dt><dd>@User.FindFirst(ClaimTypes.Email)?.Value</dd>
-            <dt>Rolle</dt><dd><span class="role-badge">@Model.Role</span></dd>
+            @if (!Model.IsCustomer)
+            {
+                <dt>Rolle</dt><dd><span class="role-badge">@Labels.Role(Model.Role)</span></dd>
+            }
 
             @if (Model.Customer is { } c)
             {

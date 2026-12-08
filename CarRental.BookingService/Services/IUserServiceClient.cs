@@ -4,6 +4,6 @@ namespace CarRental.BookingService.Services;
 
 public interface IUserServiceClient
 {
-    // Krav: 21+ og gyldigt kørekort.
-    Task<CustomerEligibilityDto?> CheckEligibilityAsync(int customerId);
+    // Krav: 21+ og gyldigt kørekort – hele lejeperioden (validUntil = slutdato).
+    Task<CustomerEligibilityDto?> CheckEligibilityAsync(int customerId, DateTime validUntil);
 }

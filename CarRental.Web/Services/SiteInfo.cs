@@ -31,4 +31,12 @@ public static class SiteInfo
         ("Lørdag", "08:00 - 18:00"),
         ("Søndag", "Lukket")
     };
+
+    // Lukket om søndagen: ingen afhentning eller aflevering (samme regel som Booking Service).
+    public const string ClosedDayMessage = "Vi har lukket om søndagen, så bilen kan ikke hentes eller afleveres den dag.";
+
+    public static bool IsClosed(DateTime date) => date.DayOfWeek == DayOfWeek.Sunday;
+
+    // Første åbne dag fra og med date.
+    public static DateTime NextOpenDay(DateTime date) => IsClosed(date) ? date.Date.AddDays(1) : date.Date;
 }

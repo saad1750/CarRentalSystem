@@ -10,6 +10,7 @@ payment together.
 - Run the **saga**: a booking waits for payment, is confirmed when `payment.succeeded` arrives, and is
   given up (and the car released) if the payment fails or does not arrive in time
 - Cancellation (free until 48 hours before start, otherwise a 25 % fee), pickup and return
+- Closed on Sundays: a booking cannot start or end on a Sunday (`Services/OpeningHours.cs`). Pickup and return are at 10:00 Danish time, so the UTC date is the same day
 - Booking history for a customer, a single booking, and an overview for staff (the **query side**, see CQRS)
 - Store bookings in its own database (`bookingdb`)
 

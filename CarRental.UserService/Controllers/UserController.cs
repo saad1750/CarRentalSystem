@@ -136,11 +136,12 @@ public class UserController : ControllerBase
 
     // Krav: 21+ og gyldigt kørekort — kaldes af Booking Service (service-til-service,
     // uden brugerens token). Derfor åben her; API Gateway eksponerer ikke denne rute udadtil.
+    // validUntil (valgfri) = lejeperiodens slutdato: kørekortet skal gælde, indtil bilen afleveres.
     [HttpGet("{customerId:int}/eligibility")]
     [AllowAnonymous]
-    public async Task<IActionResult> CheckEligibility(int customerId)
+    public async Task<IActionResult> CheckEligibility(int customerId, [FromQuery] DateTime? validUntil = null)
     {
-        var result = await _userService.CheckEligibilityAsync(customerId);
+        var result = await _userService.CheckEligibilityAsync(customerId, validUntil);
         return Ok(result);
     }
 

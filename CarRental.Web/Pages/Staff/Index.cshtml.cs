@@ -130,6 +130,37 @@ public class IndexModel : PageModel
 
     public PaymentInfo? PaymentOf(BookingInfo b) => Payments.GetValueOrDefault(b.Id);
 
+    // Teksten i bekræftelsesboksen ved "Udlever": det, kunden har oplyst, så medarbejderen kan
+    // sammenligne med det fysiske kørekort. Nummeret kan kun tjekkes for format online –
+    // den rigtige kontrol sker her ved skranken (se rapporten).
+    public string PickupConfirmText(BookingInfo b)
+    {
+        var car = $"{b.CarMake} {b.CarModel}";
+        var customer = CustomerOf(b);
+        if (customer is null)
+            return $"Udlever {car}? Tjek kundens fysiske kørekort og ID, og gennemgå bilen for skader sammen med kunden.";
+
+        var lines = new List<string>
+        {
+            $"Udlever {car} til {customer.FullName}?",
+            "",
+            "Tjek kundens fysiske kørekort og ID:",
+            $"• Navn: {customer.FullName}",
+            $"• Født: {customer.DateOfBirth:dd-MM-yyyy} ({customer.Age} år)",
+            $"• Kørekortnr.: {customer.DriversLicenceNumber}",
+            $"• Gyldigt til: {customer.DriversLicenceExpiry:dd-MM-yyyy}"
+        };
+
+        if (customer.DriversLicenceExpiry.Date < b.EndDate.ToLocalTime().Date)
+            lines.AddRange(new[] { "", "ADVARSEL: Kørekortet udløber før afleveringen. Bilen må ikke udleveres." });
+        if (customer.Age < 21)
+            lines.AddRange(new[] { "", "ADVARSEL: Kunden er under 21 år. Bilen må ikke udleveres." });
+
+        lines.Add("");
+        lines.Add("Gennemgå bilen for skader sammen med kunden.");
+        return string.Join("\n", lines);
+    }
+
     public static bool IsOverdue(BookingInfo b) =>
         b.Status == BookingStatus.PickedUp && b.EndDate.ToUniversalTime() < DateTime.UtcNow;
 }

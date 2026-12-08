@@ -206,7 +206,9 @@ public class UserService : IUserService
     }
 
     // Krav: eligibility-tjek som Booking Service kalder før booking oprettes.
-    public async Task<CustomerEligibilityDto> CheckEligibilityAsync(int customerId)
+    public const string LicenceExpiresDuringRental = "Driver's licence expires before the rental period ends";
+
+    public async Task<CustomerEligibilityDto> CheckEligibilityAsync(int customerId, DateTime? validUntil = null)
     {
         var customer = await GetCustomerByIdAsync(customerId);
 
@@ -231,6 +233,17 @@ public class UserService : IUserService
                 CustomerId = customerId,
                 IsEligible = false,
                 Reason = reason
+            };
+        }
+
+        // Kørekortet skal gælde hele lejeperioden – ikke kun i dag.
+        if (validUntil is { } end && customer.DriversLicenceExpiry.Date < end.ToUniversalTime().Date)
+        {
+            return new CustomerEligibilityDto
+            {
+                CustomerId = customerId,
+                IsEligible = false,
+                Reason = LicenceExpiresDuringRental
             };
         }
 

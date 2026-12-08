@@ -106,7 +106,7 @@ public class IndexModel : PageModel
             return;
 
         if (From is not null && To is null)
-            To = From.Value.Date.AddDays(1);
+            To = SiteInfo.NextOpenDay(From.Value.Date.AddDays(1));
 
         if (From is null || To <= From)
         {
@@ -116,6 +116,11 @@ public class IndexModel : PageModel
         else if (From.Value.Date < DateTime.Today)
         {
             DateError = "Afhentningsdatoen kan ikke ligge i fortiden.";
+            From = To = null;
+        }
+        else if (SiteInfo.IsClosed(From.Value) || SiteInfo.IsClosed(To!.Value))
+        {
+            DateError = SiteInfo.ClosedDayMessage + " Vælg en anden dato.";
             From = To = null;
         }
     }

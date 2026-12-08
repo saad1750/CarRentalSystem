@@ -195,6 +195,15 @@ public static class Labels
     // Om den er udlejet eller booket, kommer fra bookingerne (se flådesiden).
     public static readonly CarStatus[] OperationalStatuses = { Services.CarStatus.Available, Services.CarStatus.InMaintenance };
 
+    // Rollen fra JWT'en ("Customer", "Employee", "Admin") på dansk.
+    public static string Role(string? role) => role switch
+    {
+        "Customer" => "Kunde",
+        "Employee" => "Medarbejder",
+        "Admin" => "Admin",
+        _ => role ?? ""
+    };
+
     public static string CarStatus(CarStatus status) => status switch
     {
         Services.CarStatus.Available => "Ledig",

@@ -45,7 +45,11 @@
                 {
                     <span class="header-user">
                         @User.Identity!.Name
-                        <span class="role-badge">@roleLabel</span>
+                        @* Kun personale får vist rollen – en kunde ved godt, at han er kunde. *@
+                        @if (isStaff)
+                        {
+                            <span class="role-badge">@roleLabel</span>
+                        }
                     </span>
                 }
                 else
@@ -80,6 +84,7 @@
                             <a asp-page="/Index">Forside</a>
                             <a asp-page="/Passion">Vores passion</a>
                             <a asp-page="/Cars/Index">Book bil</a>
+                            <a asp-page="/Faq">Spørgsmål og svar</a>
                             <a href="/#kontakt">Kontakt</a>
                         }
 
@@ -136,6 +141,7 @@
                 <a asp-page="/Index">Forside</a>
                 <a asp-page="/Passion">Vores passion</a>
                 <a asp-page="/Cars/Index">Book bil</a>
+                <a asp-page="/Faq">Spørgsmål og svar</a>
                 <a href="/#kontakt">Kontakt</a>
                 @if (!loggedIn)
                 {

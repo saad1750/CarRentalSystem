@@ -13,9 +13,10 @@ public class UserServiceClient : IUserServiceClient
         _httpClient = httpClientFactory.CreateClient("UserService");
     }
 
-    public async Task<CustomerEligibilityDto?> CheckEligibilityAsync(int customerId)
+    public async Task<CustomerEligibilityDto?> CheckEligibilityAsync(int customerId, DateTime validUntil)
     {
-        var response = await _httpClient.GetAsync($"api/v1/users/{customerId}/eligibility");
+        var until = Uri.EscapeDataString(validUntil.ToUniversalTime().ToString("o"));
+        var response = await _httpClient.GetAsync($"api/v1/users/{customerId}/eligibility?validUntil={until}");
 
         return response.IsSuccessStatusCode
             ? await response.Content.ReadFromJsonAsync<CustomerEligibilityDto>()

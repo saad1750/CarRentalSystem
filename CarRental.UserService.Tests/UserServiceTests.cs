@@ -182,6 +182,30 @@ public class UserServiceTests
     }
 
     [Test]
+    public async Task Eligibility_LicenceExpiresDuringRental_IsRejected()
+    {
+        // Kørekortet gælder i dag, men udløber før bilen skal afleveres.
+        var customer = await _sut.RegisterCustomerAsync(
+            NewCustomer("ole@test.dk", new DateTime(1990, 1, 1), DateTime.UtcNow.AddDays(10)), "pw");
+
+        var result = await _sut.CheckEligibilityAsync(customer!.Id, validUntil: DateTime.UtcNow.AddDays(15));
+
+        Assert.That(result.IsEligible, Is.False);
+        Assert.That(result.Reason, Is.EqualTo(UserSvc.LicenceExpiresDuringRental));
+    }
+
+    [Test]
+    public async Task Eligibility_LicenceValidThroughWholeRental_IsEligible()
+    {
+        var customer = await _sut.RegisterCustomerAsync(
+            NewCustomer("ole@test.dk", new DateTime(1990, 1, 1), DateTime.UtcNow.AddDays(20)), "pw");
+
+        var result = await _sut.CheckEligibilityAsync(customer!.Id, validUntil: DateTime.UtcNow.AddDays(15));
+
+        Assert.That(result.IsEligible, Is.True);
+    }
+
+    [Test]
     public async Task Eligibility_UnknownCustomer_IsRejected()
     {
         var result = await _sut.CheckEligibilityAsync(999);

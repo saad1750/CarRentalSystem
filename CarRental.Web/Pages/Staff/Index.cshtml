@@ -130,7 +130,7 @@
                                 @if (b.Status == BookingStatus.Confirmed)
                                 {
                                     <button name="command" value="pickup" class="btn btn-primary btn-small"
-                                            data-confirm="Udlever @b.CarMake @b.CarModel til @(customer?.FullName ?? "kunden")? Husk at tjekke kørekort og ID og gennemgå bilen for skader.">Udlever</button>
+                                            data-confirm="@Model.PickupConfirmText(b)">Udlever</button>
                                 }
                                 @if (b.Status == BookingStatus.PickedUp)
                                 {

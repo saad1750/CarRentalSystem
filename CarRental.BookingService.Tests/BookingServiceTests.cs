@@ -133,6 +133,64 @@ public class BookingServiceTests
         Assert.That(_cars.Reserved, Does.Not.Contain(2));
     }
 
+    // ---------- Lukket om søndagen ----------
+
+    // Næste søndag kl. 09:00 UTC (= kl. 10 dansk vintertid), mindst en uge frem.
+    private static DateTime NextSunday()
+    {
+        var day = DateTime.UtcNow.Date.AddDays(7);
+        while (day.DayOfWeek != DayOfWeek.Sunday) day = day.AddDays(1);
+        return day.AddHours(9);
+    }
+
+    private BookingSvc WithOpeningHours() =>
+        new(new BookingDbContext(_options), _cars, _users, _events, openingHours: new CarRental.BookingService.Services.OpeningHours());
+
+    [Test]
+    public async Task CreateBooking_PickupOnSunday_IsRejected()
+    {
+        var sunday = NextSunday();
+
+        var result = await WithOpeningHours().CreateBookingAsync(CustomerId, CarId, sunday, sunday.AddDays(2));
+
+        Assert.That(result.Success, Is.False);
+        Assert.That(result.Error, Is.EqualTo(CarRental.BookingService.Services.OpeningHours.ClosedMessage));
+        Assert.That(_cars.Reserved, Is.Empty, "bilen må ikke reserveres");
+    }
+
+    [Test]
+    public async Task CreateBooking_ReturnOnSunday_IsRejected()
+    {
+        var sunday = NextSunday();
+
+        var result = await WithOpeningHours().CreateBookingAsync(CustomerId, CarId, sunday.AddDays(-2), sunday);
+
+        Assert.That(result.Success, Is.False);
+        Assert.That(result.Error, Is.EqualTo(CarRental.BookingService.Services.OpeningHours.ClosedMessage));
+    }
+
+    [Test]
+    public async Task CreateBooking_MondayToWednesday_IsAccepted()
+    {
+        var monday = NextSunday().AddDays(1);
+
+        var result = await WithOpeningHours().CreateBookingAsync(CustomerId, CarId, monday, monday.AddDays(2));
+
+        Assert.That(result.Success, Is.True);
+    }
+
+    [Test]
+    public async Task CreateBooking_AsksUserServiceThatLicenceIsValidUntilReturn()
+    {
+        var start = DateTime.UtcNow.AddDays(10);
+        var end = start.AddDays(3);
+
+        await _sut.CreateBookingAsync(CustomerId, CarId, start, end);
+
+        // Kørekortet skal gælde hele lejeperioden – ikke kun i dag.
+        Assert.That(_users.LastValidUntil, Is.EqualTo(end));
+    }
+
     [Test]
     public async Task CreateBooking_RejectedRequest_KeyCanBeRetried()
     {
@@ -767,12 +825,16 @@ public class FakeUserServiceClient : IUserServiceClient
 {
     public bool IsEligible { get; set; } = true;
     public string? Reason { get; set; }
+    public DateTime? LastValidUntil { get; private set; }
 
-    public Task<CustomerEligibilityDto?> CheckEligibilityAsync(int customerId) =>
-        Task.FromResult<CustomerEligibilityDto?>(new CustomerEligibilityDto
+    public Task<CustomerEligibilityDto?> CheckEligibilityAsync(int customerId, DateTime validUntil)
+    {
+        LastValidUntil = validUntil;
+        return Task.FromResult<CustomerEligibilityDto?>(new CustomerEligibilityDto
         {
             CustomerId = customerId, IsEligible = IsEligible, Reason = Reason
         });
+    }
 }
 
 public class FakeEventPublisher : IEventPublisher
