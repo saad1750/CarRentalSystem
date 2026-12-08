@@ -119,9 +119,28 @@ services:
       RabbitMQ__Host: rabbitmq
       RabbitMQ__Username: ${RABBITMQ_USER}
       RabbitMQ__Password: ${RABBITMQ_PASSWORD}
+      # Kvittering: kundens mail slås op i User Service (med et kort service-token), bilens navn i Car Service.
+      Services__UserService: http://user-service:8080/
+      Services__CarService: http://car-service:8080/
+      Jwt__Key: "${JWT_KEY:-dev-only-key-skift-mig-i-env-mindst-32-tegn!!}"
+      # Mails sendes til Mailpit (indbakke: http://localhost:8025). Rigtig udbyder: sæt SMTP_* i .env.
+      Smtp__Host: ${SMTP_HOST:-mailpit}
+      Smtp__Port: ${SMTP_PORT:-1025}
+      Smtp__Username: ${SMTP_USERNAME:-}
+      Smtp__Password: ${SMTP_PASSWORD:-}
+      Smtp__From: "${SMTP_FROM:-Car Rental <kvittering@carrental.dk>}"
     ports: ["${NOTIFICATION_SERVICE_PORT}:8080"]
     depends_on:
       rabbitmq: { condition: service_healthy }
+      mailpit: { condition: service_started }
+
+  # Fanger alle mails fra Notification Service, så intet sendes ud i verden under udvikling.
+  # Indbakke i browseren: http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    networks: [carrental-net]
+    ports: ["${MAILPIT_UI_PORT:-8025}:8025"]
 
   # ===================== Indgang: API Gateway + frontend =====================
 

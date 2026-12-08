@@ -16,6 +16,7 @@ against several backend services.
 | `/Bookings/Create?carId=` | Customer | Book a car. Sends an `Idempotency-Key`, so a double click gives one booking | REST → Booking Service, Car Service |
 | `/Payment?bookingId=&amount=` | Logged in | Pay for a booking (idempotent) and see payment status | REST → Payment Service |
 | `/Bookings` | Customer | My bookings: history, pay, cancel (a paid booking is refunded via the saga) | REST → Booking Service |
+| `/Bookings/Receipt?bookingId=` | Customer | Receipt for a paid booking. Can be printed or saved as PDF with the browser's print | REST → Booking Service, Payment Service |
 | `/Customers` | Admin, Employee | Customer list, a customer's bookings, confirm / pick-up / return / cancel | REST → User Service, Booking Service |
 | `/Admin/Cars` | Admin, Employee | Fleet: list all cars (also reserved, rented out and in maintenance). Only Admin can add, edit and remove (tombstone) | **GraphQL** + REST → Car Service |
 | `/Admin/Users` | Admin | List admins and employees, create a new admin or employee | REST → User Service |

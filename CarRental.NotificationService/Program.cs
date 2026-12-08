@@ -59,6 +59,13 @@ static void AddNotificationCore(IServiceCollection services, IConfiguration conf
 {
     // Ingen database registreret — krav siger ingen egen database.
     services.AddSingleton<INotificationService, NotificationService>();
+
+    // Kvittering: rigtig email over SMTP + opslag af kundens mail (User Service) og bilens navn (Car Service).
+    services.Configure<SmtpOptions>(configuration.GetSection(SmtpOptions.SectionName));
+    services.Configure<ServiceUrlOptions>(configuration.GetSection(ServiceUrlOptions.SectionName));
+    services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
+    services.AddHttpClient(BookingInfoClient.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(10));
+    services.AddSingleton<IBookingInfoClient, BookingInfoClient>();
     services.AddSingleton<INotificationSender, EmailNotificationSender>();
     services.AddSingleton<INotificationSender, SmsNotificationSender>();
     services.AddSingleton<BookingConfirmedHandler>();

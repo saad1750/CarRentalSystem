@@ -12,30 +12,59 @@ public class NotificationService : INotificationService
     private readonly IEnumerable<INotificationSender> _senders;
     private readonly ILogger<NotificationService> _logger;
     private readonly TimeSpan _delayBetweenAttempts;
+    private readonly IBookingInfoClient? _bookingInfo;
 
     // retryDelay kan sættes til TimeSpan.Zero i tests, så de ikke venter 2 sek. pr. forsøg.
     // DI kender ikke en TimeSpan og bruger derfor default (null -> 2 sek.).
+    // bookingInfo slår kundens navn/mail og bilens navn op til kvitteringen (null i tests, der ikke bruger det).
     public NotificationService(
         IEnumerable<INotificationSender> senders,
         ILogger<NotificationService> logger,
-        TimeSpan? retryDelay = null)
+        TimeSpan? retryDelay = null,
+        IBookingInfoClient? bookingInfo = null)
     {
         _senders = senders;
         _logger = logger;
         _delayBetweenAttempts = retryDelay ?? DefaultDelayBetweenAttempts;
+        _bookingInfo = bookingInfo;
     }
 
-    // Krav: bekræftelse sendes via email/SMS.
+    // Krav: bekræftelse sendes via email/SMS – som en kvittering med booking, bil, periode og pris.
     public async Task NotifyBookingConfirmedAsync(BookingConfirmedEvent bookingConfirmed)
     {
-        var subject = "Your car rental booking is confirmed";
-        var body = $"Booking {bookingConfirmed.BookingId} is confirmed for " +
-                   $"{bookingConfirmed.StartDate:d} to {bookingConfirmed.EndDate:d}. " +
-                   $"Total price: {bookingConfirmed.TotalPrice:C}.";
+        var recipient = bookingConfirmed.CustomerEmail;
+        string? customerName = null;
+        string? carName = null;
+
+        if (_bookingInfo is not null)
+        {
+            // Booking Service sender ikke mailadressen med (se BookingConfirmedEvent),
+            // så den hentes fra User Service ud fra CustomerId.
+            var customer = await _bookingInfo.GetCustomerAsync(bookingConfirmed.CustomerId);
+            if (customer is not null)
+            {
+                customerName = customer.FullName;
+                if (string.IsNullOrWhiteSpace(recipient))
+                    recipient = customer.Email;
+            }
+
+            carName = await _bookingInfo.GetCarNameAsync(bookingConfirmed.CarId);
+        }
+
+        if (string.IsNullOrWhiteSpace(recipient))
+        {
+            // Uden adresse kan intet sendes. Bookingen er stadig bekræftet; beskeden ack'es alligevel.
+            _logger.LogError("No email address for customer {CustomerId}, receipt for booking {BookingId} not sent",
+                bookingConfirmed.CustomerId, bookingConfirmed.BookingId);
+            return;
+        }
+
+        var subject = ReceiptBuilder.Subject(bookingConfirmed);
+        var body = ReceiptBuilder.Body(bookingConfirmed, customerName, carName);
 
         foreach (var sender in _senders)
         {
-            await SendWithRetryAsync(sender, bookingConfirmed.CustomerEmail, subject, body);
+            await SendWithRetryAsync(sender, recipient, subject, body);
         }
     }
 

@@ -27,8 +27,27 @@ A channel that fails is tried up to 3 times with 2 seconds between attempts. If 
 failing, the other channels are still sent, and the message is still acknowledged, so it is not
 handled again and again.
 
-The senders only write to the log for now. A real email or SMS provider can be plugged in by adding a
-new `INotificationSender`, without changing the rest of the service.
+## Receipt by email
+
+When a booking is confirmed, the customer gets a receipt by email with booking number, car, pick-up
+and drop-off date and the total price (`ReceiptBuilder`).
+
+`BookingConfirmedEvent` does not contain the customer's email address, so the service looks it up in
+User Service (`GET /api/v1/users/{id}`) and the car's name in Car Service (`GET /api/v1/cars/{id}`)
+(`BookingInfoClient`). User Service only lets staff read another customer's profile, so the service
+creates its own short-lived token (2 minutes, role `Employee`) signed with the shared JWT key. If a
+lookup fails, the receipt is sent without that detail; without an email address nothing is sent, but
+the message is still acknowledged.
+
+`EmailNotificationSender` sends the email over SMTP (MailKit):
+
+- **Docker Compose:** every mail is caught by **Mailpit**. Open the inbox at http://localhost:8025.
+- **Real provider:** set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` and `SMTP_FROM`
+  in `.env` (or a Kubernetes Secret). No code change is needed.
+- **No `Smtp:Host`** (e.g. run alone from Rider): the email is only written to the log.
+
+`SmsNotificationSender` still only writes to the log, because the system has no phone numbers and
+no SMS provider.
 
 ## Data
 
@@ -39,6 +58,9 @@ No database, by design. Retry state is only kept in memory while a message is be
 | Setting | Environment variable | Description |
 |---|---|---|
 | `RabbitMQ:Host`, `Port`, `Username`, `Password` | `RabbitMQ__Host` … | RabbitMQ connection |
+| `Services:UserService`, `Services:CarService` | `Services__UserService` … | Lookup of customer email and car name |
+| `Jwt:Issuer`, `Audience`, `Key` | `Jwt__Key` | Signs the short-lived service token for User Service |
+| `Smtp:Host`, `Port`, `Security`, `Username`, `Password`, `From` | `Smtp__Host` … | SMTP server. Empty host = log only |
 
 ## Run
 

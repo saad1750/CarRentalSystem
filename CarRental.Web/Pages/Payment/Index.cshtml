@@ -106,6 +106,10 @@ else
             </dl>
 
             <div class="button-row center">
+                @if (!Model.AwaitingConfirmation && CarRental.Web.Pages.Bookings.ReceiptModel.HasReceipt(booking.Status))
+                {
+                    <a class="btn btn-outline-gold" asp-page="/Bookings/Receipt" asp-route-bookingId="@booking.Id">Se kvittering</a>
+                }
                 <a class="btn btn-gold" asp-page="/Bookings/Index">Se mine bookinger</a>
                 <a class="btn btn-outline-gold" asp-page="/Cars/Index">Book en bil mere</a>
             </div>
