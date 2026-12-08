@@ -55,6 +55,7 @@ app.MapMethods("/api/user/{id:int}/eligibility", new[] { "GET" }, () => Results.
 app.MapMethods("/api/car/{id:int}/reserve", new[] { "POST" }, () => Results.NotFound());
 app.MapMethods("/api/car/{id:int}/release", new[] { "POST" }, () => Results.NotFound());
 app.MapMethods("/api/v1/users/{id:int}/eligibility", new[] { "GET" }, () => Results.NotFound());
+app.MapMethods("/api/v1/users/{id:int}/contact", new[] { "GET" }, () => Results.NotFound());
 app.MapMethods("/api/v1/cars/{id:int}/reserve", new[] { "POST" }, () => Results.NotFound());
 app.MapMethods("/api/v1/cars/{id:int}/release", new[] { "POST" }, () => Results.NotFound());
 

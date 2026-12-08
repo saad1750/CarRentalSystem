@@ -145,6 +145,21 @@ public class UserController : ControllerBase
         return Ok(result);
     }
 
+    // Kundens navn og e-mail til bekræftelses-mailen. Kaldes af Booking Service med en service-token
+    // (rollen "Service"), fordi der ikke er en bruger, når betalingen bekræftes. Personoplysninger,
+    // så endpointet er ikke åbent som eligibility. API Gateway eksponerer det heller ikke udadtil.
+    public record CustomerContactResponse(int Id, string FullName, string Email);
+
+    [HttpGet("{customerId:int}/contact")]
+    [Authorize(Roles = "Service")]
+    public async Task<IActionResult> GetContact(int customerId)
+    {
+        var customer = await _userService.GetCustomerByIdAsync(customerId);
+        return customer is null
+            ? NotFound()
+            : Ok(new CustomerContactResponse(customer.Id, customer.FullName, customer.Email));
+    }
+
     private bool IsSelfOrStaff(int customerId)
     {
         var isStaff = User.IsInRole(nameof(UserRole.Admin)) || User.IsInRole(nameof(UserRole.Employee));

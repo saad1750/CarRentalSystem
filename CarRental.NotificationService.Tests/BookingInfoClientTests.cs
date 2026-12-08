@@ -28,10 +28,10 @@ public class BookingInfoClientTests
         var customer = await CreateSut(handler).GetCustomerAsync(2);
 
         Assert.That(customer, Is.EqualTo(new CustomerContact("Mette Hansen", "mette@test.dk")));
-        Assert.That(handler.LastUri, Is.EqualTo(new Uri("http://user-service:8080/api/v1/users/2")));
+        Assert.That(handler.LastUri, Is.EqualTo(new Uri("http://user-service:8080/api/v1/users/2/contact")));
         Assert.That(handler.LastAuthorization?.Scheme, Is.EqualTo("Bearer"));
 
-        // Tokenet skal kunne valideres af User Service: samme nøgle, issuer og audience, og rollen Employee.
+        // Tokenet skal kunne valideres af User Service: samme nøgle, issuer og audience, og rollen Service.
         var principal = new JwtSecurityTokenHandler { MapInboundClaims = false }.ValidateToken(
             handler.LastAuthorization!.Parameter,
             new TokenValidationParameters
@@ -42,7 +42,7 @@ public class BookingInfoClientTests
             },
             out var validated);
 
-        Assert.That(principal.FindFirst("role")?.Value, Is.EqualTo("Employee"));
+        Assert.That(principal.FindFirst("role")?.Value, Is.EqualTo("Service"));
         Assert.That(validated.ValidTo, Is.LessThanOrEqualTo(DateTime.UtcNow.AddMinutes(3)));
     }
 

@@ -60,6 +60,8 @@ builder.Services.AddScoped<IBookingService, CarRental.BookingService.Services.Bo
 builder.Services.AddSingleton<OpeningHours>();
 builder.Services.AddScoped<IBookingQueries, BookingQueries>();
 builder.Services.AddSingleton<ICarServiceClient, CarServiceClient>();
+// Kortlivede service-tokens til kald, hvor der ikke er en bruger (fx kundens e-mail ved bekræftelse).
+builder.Services.AddSingleton<ServiceTokenFactory>();
 builder.Services.AddSingleton<IUserServiceClient, UserServiceClient>();
 
 // RabbitMQ: asynkron kommunikation med Payment og Notification Service.

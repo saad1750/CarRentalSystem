@@ -29,9 +29,12 @@ public static class ReceiptBuilder
             KVITTERING
             Bookingnummer:  #{booking.BookingId}
             Bil:            {car}
-            Afhentning:     {FormatDate(booking.StartDate)}
+            Afhentning:     {FormatDate(booking.StartDate)}{Place(booking.PickupLocation)}
             Aflevering:     {FormatDate(booking.EndDate)}
             Betalt i alt:   {FormatPrice(booking.TotalPrice)}
+
+            Husk dit kørekort og billed-ID, når du henter bilen.
+            Du kan annullere gratis indtil 48 timer før afhentning.
 
             Venlig hilsen
             Car Rental
@@ -40,5 +43,28 @@ public static class ReceiptBuilder
 
     public static string FormatPrice(decimal amount) => $"{amount.ToString("#,##0.00", DanishNumbers)} kr.";
 
-    public static string FormatDate(DateTime date) => date.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture);
+    // Booking Service gemmer tider i UTC (afhentning og aflevering er kl. 10 dansk tid).
+    // Vises i dansk tid, fx "11-01-2027 kl. 10:00". En dato uden klokkeslæt vises kun som dato.
+    public static string FormatDate(DateTime date)
+    {
+        if (date.TimeOfDay == TimeSpan.Zero && date.Kind != DateTimeKind.Utc)
+            return date.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture);
+
+        return ToDanishTime(date).ToString("dd-MM-yyyy 'kl.' HH:mm", CultureInfo.InvariantCulture);
+    }
+
+    private static string Place(string? location) => string.IsNullOrWhiteSpace(location) ? "" : $", {location}";
+
+    private static DateTime ToDanishTime(DateTime utc)
+    {
+        try
+        {
+            var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Copenhagen");
+            return TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), zone);
+        }
+        catch (TimeZoneNotFoundException)
+        {
+            return utc; // fx en minimal container uden tidszonedata
+        }
+    }
 }

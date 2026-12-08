@@ -68,6 +68,59 @@ public class NotificationServiceTests
         Assert.That(email.Calls, Is.EqualTo(1));
     }
 
+    // ---------- Indholdet af bekræftelsen ----------
+
+    private static readonly BookingConfirmedEvent FullEvent = new()
+    {
+        BookingId = 12,
+        CustomerId = 1,
+        CustomerEmail = "lars@test.dk",
+        CustomerName = "Lars Pedersen",
+        CarId = 3,
+        CarMake = "Toyota",
+        CarModel = "Corolla",
+        PickupLocation = "København",
+        StartDate = new DateTime(2027, 1, 11, 9, 0, 0, DateTimeKind.Utc), // kl. 10 dansk tid
+        EndDate = new DateTime(2027, 1, 13, 9, 0, 0, DateTimeKind.Utc),
+        TotalPrice = 2274m
+    };
+
+    [Test]
+    public void Receipt_FromEventFields_IsInDanish_WithCarTimesPlaceAndPrice()
+    {
+        // Siden Shared 2.1.0 står navn, mail og bil i eventet, så der skal ikke slås noget op.
+        var subject = ReceiptBuilder.Subject(FullEvent);
+        var body = ReceiptBuilder.Body(FullEvent, FullEvent.CustomerName, $"{FullEvent.CarMake} {FullEvent.CarModel}");
+
+        Assert.That(subject, Is.EqualTo("Kvittering for din booking #12"));
+        Assert.That(body, Does.Contain("Hej Lars Pedersen"));
+        Assert.That(body, Does.Contain("Toyota Corolla"));
+        Assert.That(body, Does.Contain("11-01-2027 kl. 10:00, København"));
+        Assert.That(body, Does.Contain("13-01-2027 kl. 10:00"));
+        Assert.That(body, Does.Contain("2.274,00 kr."));
+    }
+
+    [Test]
+    public async Task EventWithEmail_IsSentToThatAddress()
+    {
+        var email = new ScriptedSender("Email", true);
+
+        await CreateSut(email).NotifyBookingConfirmedAsync(FullEvent);
+
+        Assert.That(email.LastRecipient, Is.EqualTo("lars@test.dk"));
+    }
+
+    [Test]
+    public async Task NoEmail_NothingIsSent_AndNoException()
+    {
+        var email = new ScriptedSender("Email", true);
+        var evt = new BookingConfirmedEvent { BookingId = 5, CustomerEmail = "" };
+
+        await CreateSut(email).NotifyBookingConfirmedAsync(evt);
+
+        Assert.That(email.Calls, Is.EqualTo(0));
+    }
+
     // Falsk afsender: returnerer resultaterne i rækkefølge (den sidste gentages).
     private sealed class ScriptedSender : INotificationSender
     {

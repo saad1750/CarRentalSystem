@@ -6,8 +6,8 @@ using NotificationSvc = CarRental.NotificationService.Services.NotificationServi
 
 namespace CarRental.NotificationService.Tests;
 
-// Booking Service sender ikke kundens mailadresse med i eventet.
-// Testene viser, at NotificationService slår den op og sender kvitteringen til den rigtige adresse.
+// Mangler kundens mailadresse i eventet (fx et ældre event, eller User Service var nede, da
+// bookingen blev bekræftet), slår NotificationService den op og sender til den rigtige adresse.
 [TestFixture]
 public class NotificationReceiptTests
 {
@@ -61,6 +61,27 @@ public class NotificationReceiptTests
         await CreateSut(lookup, email).NotifyBookingConfirmedAsync(EventWithoutEmail);
 
         Assert.That(email.Sent.Single().Body, Does.Contain("Bil nr. 7"));
+    }
+
+    [Test]
+    public async Task EventAlreadyHasEmailNameAndCar_NothingIsLookedUp()
+    {
+        // Booking Service sender (siden Shared 2.1.0) det hele med, så opslagene springes over.
+        var email = new RecordingSender("Email");
+        var lookup = new FakeBookingInfo(new CustomerContact("Forkert Navn", "forkert@test.dk"), "Forkert bil");
+        var full = new BookingConfirmedEvent
+        {
+            BookingId = 6, CustomerId = 2, CustomerEmail = "mette@test.dk", CustomerName = "Mette Hansen",
+            CarId = 7, CarMake = "BMW", CarModel = "5 Series", StartDate = new DateTime(2026, 12, 1),
+            EndDate = new DateTime(2026, 12, 4), TotalPrice = 3297m
+        };
+
+        await CreateSut(lookup, email).NotifyBookingConfirmedAsync(full);
+
+        var sent = email.Sent.Single();
+        Assert.That(lookup.LookedUpCustomerId, Is.Null);
+        Assert.That(sent.Recipient, Is.EqualTo("mette@test.dk"));
+        Assert.That(sent.Body, Does.Contain("BMW 5 Series"));
     }
 
     private sealed class FakeBookingInfo(CustomerContact? customer, string? carName) : IBookingInfoClient

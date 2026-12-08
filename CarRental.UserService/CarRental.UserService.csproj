@@ -24,7 +24,7 @@
        nuget.config i roden) i stedet for en ProjectReference, så denne
        service bygger mod en bestemt version af Shared, ikke kildekoden. -->
   <ItemGroup>
-    <PackageReference Include="CarRental.Shared" Version="2.0.0" />
+    <PackageReference Include="CarRental.Shared" Version="2.1.0" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\CarRental.Shared\CarRental.Shared.csproj" />

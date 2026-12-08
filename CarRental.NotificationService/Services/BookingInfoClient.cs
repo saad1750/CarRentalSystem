@@ -44,10 +44,10 @@ public class BookingInfoClient : IBookingInfoClient
 {
     public const string HttpClientName = "booking-info";
 
-    // User Service lader kun kunden selv eller personale (Admin/Employee) se en kundes profil.
     // Notification Service er ikke en bruger, så den laver selv et token, der kun gælder i 2 minutter,
-    // med rollen Employee (læseadgang til kundeprofiler), signeret med den fælles JWT-nøgle.
-    internal const string ServiceRole = "Employee";
+    // signeret med den fælles JWT-nøgle. Rollen "Service" giver kun adgang til kundens navn og mail
+    // (GET /api/v1/users/{id}/contact) – ikke til alt det, en medarbejder må (mindst mulige rettigheder).
+    internal const string ServiceRole = "Service";
     internal const string ServiceSubject = "notification-service";
 
     private readonly IHttpClientFactory _httpClientFactory;
@@ -77,7 +77,7 @@ public class BookingInfoClient : IBookingInfoClient
 
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, Combine(_urls.UserService, $"api/v1/users/{customerId}"));
+            using var request = new HttpRequestMessage(HttpMethod.Get, Combine(_urls.UserService, $"api/v1/users/{customerId}/contact"));
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", CreateServiceToken());
 
             using var response = await _httpClientFactory.CreateClient(HttpClientName).SendAsync(request, ct);

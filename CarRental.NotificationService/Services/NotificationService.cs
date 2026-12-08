@@ -8,7 +8,7 @@ public class NotificationService : INotificationService
     private const int MaxAttempts = 3;
     private static readonly TimeSpan DefaultDelayBetweenAttempts = TimeSpan.FromSeconds(2);
 
-    // IEnumerable fordi Program.cs registrerer to sendere (Email + SMS).
+    // IEnumerable: én sender pr. kanal. I dag kun e-mail (kunder har intet telefonnummer).
     private readonly IEnumerable<INotificationSender> _senders;
     private readonly ILogger<NotificationService> _logger;
     private readonly TimeSpan _delayBetweenAttempts;
@@ -29,27 +29,28 @@ public class NotificationService : INotificationService
         _bookingInfo = bookingInfo;
     }
 
-    // Krav: bekræftelse sendes via email/SMS – som en kvittering med booking, bil, periode og pris.
+    // Krav: bekræftelse sendes som en kvittering på e-mail med booking, bil, periode og pris.
+    // Siden Shared 2.1.0 sender Booking Service kundens navn og mail samt bilen med i eventet.
+    // Mangler de (fx et ældre event, eller User Service var nede), slås de op her (IBookingInfoClient).
     public async Task NotifyBookingConfirmedAsync(BookingConfirmedEvent bookingConfirmed)
     {
         var recipient = bookingConfirmed.CustomerEmail;
-        string? customerName = null;
-        string? carName = null;
+        string? customerName = NullIfEmpty(bookingConfirmed.CustomerName);
+        string? carName = NullIfEmpty($"{bookingConfirmed.CarMake} {bookingConfirmed.CarModel}".Trim());
 
-        if (_bookingInfo is not null)
+        if (_bookingInfo is not null && (string.IsNullOrWhiteSpace(recipient) || customerName is null))
         {
-            // Booking Service sender ikke mailadressen med (se BookingConfirmedEvent),
-            // så den hentes fra User Service ud fra CustomerId.
             var customer = await _bookingInfo.GetCustomerAsync(bookingConfirmed.CustomerId);
             if (customer is not null)
             {
-                customerName = customer.FullName;
+                customerName ??= customer.FullName;
                 if (string.IsNullOrWhiteSpace(recipient))
                     recipient = customer.Email;
             }
-
-            carName = await _bookingInfo.GetCarNameAsync(bookingConfirmed.CarId);
         }
+
+        if (_bookingInfo is not null && carName is null)
+            carName = await _bookingInfo.GetCarNameAsync(bookingConfirmed.CarId);
 
         if (string.IsNullOrWhiteSpace(recipient))
         {
@@ -67,6 +68,8 @@ public class NotificationService : INotificationService
             await SendWithRetryAsync(sender, recipient, subject, body);
         }
     }
+
+    private static string? NullIfEmpty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 
     // Krav: fejlet afsendelse prøves igen, uden at påvirke bookingen.
     private async Task SendWithRetryAsync(INotificationSender sender, string recipient, string subject, string body)

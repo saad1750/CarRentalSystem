@@ -51,7 +51,17 @@ public static class DatabaseInitializer
     // Testdata indsættes med faste id'er (1, 2, 3 ...). Bagefter sættes tabellens
     // id-tæller til det højeste id, så næste række oprettet via API'et får næste tal
     // i stedet for at prøve at genbruge id 1.
-    public static Task ResetIdSequenceAsync(this DbContext db, string table) =>
-        db.Database.ExecuteSqlRawAsync(
-            $"SELECT setval(pg_get_serial_sequence('{table}', 'Id'), (SELECT COALESCE(MAX(\"Id\"), 1) FROM {table}))");
-}
+    //
+    // Sikkerhed (SQL injection): et tabelnavn kan ikke sendes som SQL-parameter, så det indsættes
+    // i teksten. Derfor accepteres kun et rent tabelnavn (små bogstaver og _), og det sættes i
+    // anførselstegn. Navnet kommer altid fra vores egen seed-kode, aldrig fra en bruger.
+    // Til pg_get_serial_sequence sendes det som en rigtig parameter ({0}).
+    public static Task ResetIdSequenceAsync(this DbContext db, string table)
+    {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(table, "^[a-z_]+$"))
+            throw new ArgumentException($"Ugyldigt tabelnavn: {table}", nameof(table));
+
+        var sql = "SELECT setval(pg_get_serial_sequence({0}, 'Id'), (SELECT COALESCE(MAX(\"Id\"), 1) FROM \"" + table + "\"))";
+        return db.Database.ExecuteSqlRawAsync(sql, table);
+    }
+}
