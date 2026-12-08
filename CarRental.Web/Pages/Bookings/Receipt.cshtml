@@ -1,0 +1,101 @@
+@page
+@model CarRental.Web.Pages.Bookings.ReceiptModel
+@using System.Security.Claims
+@{
+    ViewData["Title"] = Model.Booking is null ? "Kvittering" : $"Kvittering – booking {Model.Booking.Id}";
+}
+
+@if (Model.Booking is null || Model.Payment is null)
+{
+    <section class="hero">
+        <h1>Kvittering</h1>
+    </section>
+    <div class="alert alert-error">@(Model.Error ?? "Kvitteringen kunne ikke vises.")</div>
+    <a class="btn btn-link" asp-page="/Bookings/Index">← Tilbage til mine bookinger</a>
+}
+else
+{
+    var b = Model.Booking;
+    var p = Model.Payment;
+    var carName = b.CarMake is null ? $"Bil #{b.CarId}" : $"{b.CarMake} {b.CarModel}";
+    var paidAt = (p.ProcessedAt ?? p.CreatedAt).ToLocalTime();
+    var refunded = p.RefundedAmount ?? 0m;
+    var (statusText, statusCss) = Labels.BookingStatus(b.Status);
+
+    <article class="receipt-doc" aria-labelledby="receipt-title">
+        <header class="receipt-head">
+            <div>
+                <h1 id="receipt-title">Kvittering</h1>
+                <p class="muted">Kvitteringsnr. @p.Id · @paidAt.ToString("dd-MM-yyyy HH:mm")</p>
+            </div>
+            <address class="receipt-company">
+                <strong>@SiteInfo.Name</strong><br />
+                @SiteInfo.Address<br />
+                CVR: @SiteInfo.Cvr<br />
+                @SiteInfo.Email
+            </address>
+        </header>
+
+        <dl class="receipt">
+            <dt>Kunde</dt><dd>@User.Identity?.Name</dd>
+            <dt>Email</dt><dd>@User.FindFirst(ClaimTypes.Email)?.Value</dd>
+            <dt>Bookingnummer</dt><dd>@b.Id</dd>
+            <dt>Bil</dt><dd>@carName</dd>
+            <dt>Periode</dt>
+            <dd>
+                @b.StartDate.ToLocalTime().ToString("dd-MM-yyyy") – @b.EndDate.ToLocalTime().ToString("dd-MM-yyyy")
+                @if (b.DurationInDays > 0)
+                {
+                    <span class="muted">(@b.DurationInDays dage)</span>
+                }
+            </dd>
+            @if (b.PickupLocation is not null)
+            {
+                <dt>Afhentning</dt><dd>@b.PickupLocation, kl. 10:00</dd>
+            }
+            <dt>Status</dt><dd><span class="status @statusCss">@statusText</span></dd>
+        </dl>
+
+        <table class="table receipt-lines">
+            <thead>
+                <tr><th>Beskrivelse</th><th class="num">Beløb</th></tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>Leje af @carName@(b.DurationInDays > 0 ? $", {b.DurationInDays} dage" : "")</td>
+                    <td class="num">@Labels.Kr2(p.Amount)</td>
+                </tr>
+                @if (refunded > 0)
+                {
+                    <tr>
+                        <td>Refunderet@(p.RefundedAt is { } at ? $" {at.ToLocalTime():dd-MM-yyyy}" : "")</td>
+                        <td class="num">−@Labels.Kr2(refunded)</td>
+                    </tr>
+                }
+            </tbody>
+            <tfoot>
+                <tr>
+                    <th>Betalt i alt</th>
+                    <th class="num">@Labels.Kr2(p.Amount - refunded)</th>
+                </tr>
+            </tfoot>
+        </table>
+
+        <p class="muted receipt-note">Betalings-id @p.Id. Simuleret betaling – der er ikke trukket rigtige penge.</p>
+    </article>
+
+    <div class="button-row center no-print">
+        <button type="button" class="btn btn-gold" id="print-receipt">Print / gem som PDF</button>
+        <a class="btn btn-outline-gold" asp-page="/Bookings/Index">Tilbage til mine bookinger</a>
+    </div>
+}
+
+@section Scripts {
+    <script>
+        // Browserens print-dialog. Vælg "Gem som PDF" som printer for at få kvitteringen som fil.
+        var printButton = document.getElementById('print-receipt');
+        if (printButton) {
+            printButton.addEventListener('click', function () { window.print(); });
+        }
+    </script>
+}

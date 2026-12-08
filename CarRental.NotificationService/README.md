@@ -6,7 +6,7 @@ no REST endpoints of its own and no database.
 ## Responsibilities
 
 - Listen for `booking.confirmed` from Booking Service
-- Send the confirmation by e-mail, in Danish, with car, pickup/return time, place and price
+- Send a receipt by e-mail, in Danish, with car, pickup/return time, place and price
 - Retry a failed sending without affecting the booking
 
 ## Events (RabbitMQ)
@@ -22,17 +22,36 @@ The message format is described in [`../CarRental.BookingService/asyncapi.yaml`]
 
 ## Sending and retries
 
-Each channel is an `INotificationSender`. Today there is one: `EmailNotificationSender` (customers have
-no phone number in the system, so there is no SMS channel). The e-mail address and name come with the
-event (Booking Service fetches them from User Service); without an e-mail nothing is sent, and a warning
-is logged.
+Each channel is an `INotificationSender`. Today there is one: `EmailNotificationSender`.
 A channel that fails is tried up to 3 times with 2 seconds between attempts. If one channel keeps
 failing, the other channels are still sent, and the message is still acknowledged, so it is not
 handled again and again.
 
-The e-mail is simulated: it is written to the log (`docker compose logs notification-service`).
-A real e-mail provider (or an SMS channel) can be plugged in by adding a
-new `INotificationSender`, without changing the rest of the service.
+## Receipt by email
+
+When a booking is confirmed, the customer gets a receipt by email in Danish with booking number, car,
+pickup time and place, return time and the total price (`ReceiptBuilder`).
+
+Since `CarRental.Shared` 2.1.0, Booking Service puts the customer's name and e-mail and the car in
+`BookingConfirmedEvent`, so normally nothing has to be looked up. If they are missing (an older event,
+or User Service was down when the booking was confirmed), the service looks them up itself
+(`BookingInfoClient`): name and e-mail in User Service (`GET /api/v1/users/{id}/contact`) and the
+car's name in Car Service (`GET /api/v1/cars/{id}`). The contact endpoint only accepts the role
+`Service`, so the service creates its own short-lived token (2 minutes, role `Service`) signed with the
+shared JWT key – least privilege: it can read a customer's name and e-mail, nothing else. If a lookup
+fails, the receipt is sent without that detail; without an email address nothing is sent, but the
+message is still acknowledged.
+
+`EmailNotificationSender` sends the email over SMTP (MailKit):
+
+- **Docker Compose:** every mail is caught by **Mailpit**. Open the inbox at http://localhost:8025.
+- **Real provider:** set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` and `SMTP_FROM`
+  in `.env` (or a Kubernetes Secret). No code change is needed.
+- **No `Smtp:Host`** (e.g. run alone from Rider, or Kubernetes without SMTP settings): the email is
+  only written to the log.
+
+There is no SMS channel, because customers have no phone number in the system. One can be added as a
+new `INotificationSender` without changing the rest of the service.
 
 ## Data
 
@@ -43,6 +62,9 @@ No database, by design. Retry state is only kept in memory while a message is be
 | Setting | Environment variable | Description |
 |---|---|---|
 | `RabbitMQ:Host`, `Port`, `Username`, `Password` | `RabbitMQ__Host` … | RabbitMQ connection |
+| `Services:UserService`, `Services:CarService` | `Services__UserService` … | Lookup of customer email and car name |
+| `Jwt:Issuer`, `Audience`, `Key` | `Jwt__Key` | Signs the short-lived service token for User Service |
+| `Smtp:Host`, `Port`, `Security`, `Username`, `Password`, `From` | `Smtp__Host` … | SMTP server. Empty host = log only |
 
 ## Run
 

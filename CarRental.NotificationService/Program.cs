@@ -59,10 +59,18 @@ static void AddNotificationCore(IServiceCollection services, IConfiguration conf
 {
     // Ingen database registreret — krav siger ingen egen database.
     services.AddSingleton<INotificationService, NotificationService>();
+
+    // Kvittering: rigtig email over SMTP. Kundens mail og bilens navn kommer med i eventet (Shared 2.1.0);
+    // mangler de (fx et ældre event), slås de op i User Service og Car Service.
+    services.Configure<SmtpOptions>(configuration.GetSection(SmtpOptions.SectionName));
+    services.Configure<ServiceUrlOptions>(configuration.GetSection(ServiceUrlOptions.SectionName));
+    services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
+    services.AddHttpClient(BookingInfoClient.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(10));
+    services.AddSingleton<IBookingInfoClient, BookingInfoClient>();
     // Kun e-mail: kunderne har ikke et telefonnummer i systemet. En SMS-kanal kan tilføjes
     // som en ny INotificationSender uden at ændre resten.
     services.AddSingleton<INotificationSender, EmailNotificationSender>();
     services.AddSingleton<BookingConfirmedHandler>();
 
     services.Configure<RabbitMqOptions>(configuration.GetSection(RabbitMqOptions.SectionName));
-}
+}

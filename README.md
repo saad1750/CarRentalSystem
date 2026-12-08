@@ -55,7 +55,7 @@ flowchart LR
 | Car Service | Fleet, prices, availability calendar, search (REST + GraphQL), AI recommendations | `cardb` | 6002 | [CarRental.CarService](CarRental.CarService/README.md) |
 | Booking Service | Bookings, saga, cancellation, pickup/return, staff overview (CQRS) | `bookingdb` | 6003 | [CarRental.BookingService](CarRental.BookingService/README.md) |
 | Payment Service | Payments, refunds, idempotency | `paymentdb` | 6005 | [CarRental.PaymentService](CarRental.PaymentService/README.md) |
-| Notification Service | Confirmation e-mail on `booking.confirmed` (simulated – written to the log). Serverless (KEDA ScaledJob) in Kubernetes | – (by design) | 6004 | [CarRental.NotificationService](CarRental.NotificationService/README.md) |
+| Notification Service | Receipt e-mail on `booking.confirmed`, sent over SMTP (caught by Mailpit in development). Serverless (KEDA ScaledJob) in Kubernetes | – (by design) | 6004 | [CarRental.NotificationService](CarRental.NotificationService/README.md) |
 | CarRental.Shared | Shared DTOs, enums, event contracts (NuGet package) | – | – | – |
 
 Each service owns its database. No service reads another service's database; ids from other
@@ -134,6 +134,7 @@ dotnet ef migrations add AddSomething --project CarRental.CarService
 | Swagger per service | http://localhost:6001/swagger (User) · 6002 (Car) · 6003 (Booking) · 6005 (Payment). Notification has no REST API – it only listens to RabbitMQ |
 | GraphQL (Car Service, through the gateway) | http://localhost:6010/graphql |
 | RabbitMQ management | http://localhost:15672 (user/password from `.env`) |
+| Mailpit (all e-mails sent by the system) | http://localhost:8025 |
 
 **Test users** – all with the password `Test123!`:
 
@@ -238,7 +239,7 @@ failed messages go to `carrental.dead-letter`:
 |---|---|---|
 | `payment.succeeded` | Payment | Booking → confirms the booking |
 | `payment.failed` | Payment | Booking → marks it Failed and releases the car (saga compensation) |
-| `booking.confirmed` | Booking | Notification → sends the confirmation e-mail |
+| `booking.confirmed` | Booking | Notification → sends the receipt e-mail |
 | `booking.cancelled` | Booking | Payment → refunds minus any cancellation fee |
 | `payment.refunded` | Payment | (published for other consumers) |
 

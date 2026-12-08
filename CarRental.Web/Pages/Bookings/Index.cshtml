@@ -72,6 +72,10 @@ else if (Model.Bookings.Items.Count > 0)
                             {
                                 <a class="btn btn-primary btn-small" asp-page="/Payment/Index" asp-route-bookingId="@b.Id">Betal</a>
                             }
+                            else if (CarRental.Web.Pages.Bookings.ReceiptModel.HasReceipt(b.Status))
+                            {
+                                <a class="btn btn-outline-gold btn-small" asp-page="/Bookings/Receipt" asp-route-bookingId="@b.Id">Kvittering</a>
+                            }
                             else
                             {
                                 <a class="btn btn-link btn-small" asp-page="/Payment/Index" asp-route-bookingId="@b.Id">Betaling</a>
