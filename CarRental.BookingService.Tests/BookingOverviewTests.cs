@@ -82,6 +82,15 @@ public class BookingOverviewTests
     }
 
     [Test]
+    public async Task Upcoming_AreBookedButNotPickedUp_EarliestFirst()
+    {
+        var result = await Search(BookingViews.Upcoming);
+
+        // 1 og 2 er booket, men ikke hentet; de udlejede (3-5) og den annullerede (6) er ikke med.
+        Assert.That(result.Items.Select(b => b.Id), Is.EqualTo(new[] { 1, 2 }));
+    }
+
+    [Test]
     public async Task Search_MatchesBookingNumberOrCar_OrGivenCustomers()
     {
         Assert.That((await Search(BookingViews.All, "porsche")).Items.Select(b => b.Id), Is.EqualTo(new[] { 2 }));
@@ -110,6 +119,7 @@ public class BookingOverviewTests
         Assert.That(counts[BookingViews.Returns], Is.EqualTo(1));
         Assert.That(counts[BookingViews.Active], Is.EqualTo(3));
         Assert.That(counts[BookingViews.Overdue], Is.EqualTo(2));
+        Assert.That(counts[BookingViews.Upcoming], Is.EqualTo(2));
         Assert.That(counts[BookingViews.All], Is.EqualTo(6));
     }
 }

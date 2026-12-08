@@ -26,6 +26,7 @@ public record BookingFilter(
 //   returns  = skal afleveres på dagen (PickedUp med slut den dag)
 //   active   = bilen er ude hos kunden nu (PickedUp)
 //   overdue  = skulle være afleveret, men er ikke (PickedUp med slut før nu)
+//   upcoming = booket, men ikke hentet endnu (Pending/Confirmed, ikke overstået) – til flådesiden
 //   all      = alle bookinger
 public static class BookingViews
 {
@@ -33,7 +34,8 @@ public static class BookingViews
     public const string Returns = "returns";
     public const string Active = "active";
     public const string Overdue = "overdue";
+    public const string Upcoming = "upcoming";
     public const string All = "all";
 
-    public static readonly string[] Names = { Pickups, Returns, Active, Overdue, All };
+    public static readonly string[] Names = { Pickups, Returns, Active, Overdue, Upcoming, All };
 }

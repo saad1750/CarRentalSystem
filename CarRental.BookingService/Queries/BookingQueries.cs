@@ -72,7 +72,7 @@ public class BookingQueries : IBookingQueries
         // Dagens lister i den rækkefølge, kunderne kommer; "alle" nyeste først; ellers efter startdato.
         var ordered = filter.View switch
         {
-            BookingViews.Pickups => query.OrderBy(b => b.StartDate).ThenBy(b => b.Id),
+            BookingViews.Pickups or BookingViews.Upcoming => query.OrderBy(b => b.StartDate).ThenBy(b => b.Id),
             BookingViews.Returns or BookingViews.Active or BookingViews.Overdue => query.OrderBy(b => b.EndDate).ThenBy(b => b.Id),
             BookingViews.All => query.OrderByDescending(b => b.Id),
             _ => query.OrderByDescending(b => b.StartDate).ThenBy(b => b.Id)
@@ -107,6 +107,8 @@ public class BookingQueries : IBookingQueries
                 b.Status == BookingStatus.PickedUp && b.EndDate >= dayStart && b.EndDate < dayEnd),
             BookingViews.Active => bookings.Where(b => b.Status == BookingStatus.PickedUp),
             BookingViews.Overdue => bookings.Where(b => b.Status == BookingStatus.PickedUp && b.EndDate < nowUtc),
+            BookingViews.Upcoming => bookings.Where(b =>
+                (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Confirmed) && b.EndDate > nowUtc),
             _ => bookings // "all" eller ingen visning: kun de andre filtre
         };
     }

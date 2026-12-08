@@ -101,7 +101,7 @@
                             <span class="status @css">@text</span>
                             @if (overdue)
                             {
-                                <br /><span class="status status-error">Forsinket @Math.Max(1, (int)(DateTime.Now - end).TotalHours) t</span>
+                                <br /><span class="status status-error">@Labels.Overdue(b.EndDate)</span>
                             }
                             @if (b.RefundRequired)
                             {

@@ -40,7 +40,11 @@ public class CarInput
     };
 }
 
-// Flåde: Admin og medarbejdere ser hele flåden (også reserverede, udlejede og biler på værksted).
+// Hvad flådesiden viser for en bil. Udlejet regnes ud fra bookingerne (en booking er "Afhentet"),
+// så det altid passer med "Udlevering og aflevering". Værksted er bilens egen status i Car Service.
+public enum FleetState { Available, Rented, Maintenance }
+
+// Flåde: Admin og medarbejdere ser hele flåden (også udlejede og biler på værksted).
 // Kun Admin kan tilføje, rette og fjerne biler – Car Service kræver også Admin-rollen.
 [Authorize(Roles = "Admin,Employee")]
 public class IndexModel : PageModel
@@ -49,10 +53,14 @@ public class IndexModel : PageModel
     public bool CanEdit => User.IsInRole("Admin");
 
     private readonly CarApiClient _cars;
+    private readonly BookingApiClient _bookings;
+    private readonly UserApiClient _users;
 
-    public IndexModel(CarApiClient cars)
+    public IndexModel(CarApiClient cars, BookingApiClient bookings, UserApiClient users)
     {
         _cars = cars;
+        _bookings = bookings;
+        _users = users;
     }
 
     [BindProperty]
@@ -67,8 +75,29 @@ public class IndexModel : PageModel
     // "add": boksen "Tilføj bil" åbnes igen, fordi formularen havde fejl.
     public string? OpenDialog { get; private set; }
 
-    // Antal biler pr. status til oversigten øverst.
-    public int CountOf(CarStatus status) => Cars.Count(c => c.Status == status);
+    // Bilens nuværende udlejning (booking "Afhentet") og næste booking, der ikke er hentet endnu.
+    public Dictionary<int, BookingInfo> Current { get; private set; } = new();
+    public Dictionary<int, BookingInfo> Next { get; private set; } = new();
+    public Dictionary<int, CustomerInfo> Customers { get; private set; } = new();
+
+    public FleetState StateOf(CarInfo car) =>
+        car.Status == CarStatus.InMaintenance ? FleetState.Maintenance
+        : Current.ContainsKey(car.Id) ? FleetState.Rented
+        : FleetState.Available;
+
+    public BookingInfo? CurrentOf(CarInfo car) => Current.GetValueOrDefault(car.Id);
+    public BookingInfo? NextOf(CarInfo car) => Next.GetValueOrDefault(car.Id);
+    public string CustomerName(BookingInfo b) => Customers.GetValueOrDefault(b.CustomerId)?.FullName ?? $"kunde {b.CustomerId}";
+
+    // Antal biler pr. tilstand til oversigten øverst.
+    public int CountOf(FleetState state) => Cars.Count(c => StateOf(c) == state);
+
+    public static string Label(FleetState state) => state switch
+    {
+        FleetState.Rented => "Udlejet",
+        FleetState.Maintenance => "På værksted",
+        _ => "Ledig"
+    };
 
     public async Task OnGetAsync(CancellationToken ct) => await LoadAsync(ct);
 
@@ -148,5 +177,24 @@ public class IndexModel : PageModel
         var result = await _cars.GetAllAsync(ct);
         Cars = result.Value ?? new();
         Error = result.Error;
+
+        // Udlejet/næste booking fra Booking Service, kundenavne fra User Service.
+        // Er en af dem nede, vises flåden stadig – bare uden udlejningsinfo.
+        try
+        {
+            var active = await _bookings.SearchAsync("active", null, Array.Empty<int>(), 1, 100, ct);
+            var upcoming = await _bookings.SearchAsync("upcoming", null, Array.Empty<int>(), 1, 100, ct);
+
+            Current = active.Items.GroupBy(b => b.CarId).ToDictionary(g => g.Key, g => g.First());
+            // "upcoming" er sorteret med tidligste start først, så den første pr. bil er den næste.
+            Next = upcoming.Items.GroupBy(b => b.CarId).ToDictionary(g => g.Key, g => g.First());
+        }
+        catch (HttpRequestException)
+        {
+            Error ??= "Kunne ikke hente bookinger, så udlejede biler vises ikke lige nu.";
+        }
+
+        var customers = await _users.GetAllCustomersAsync(ct);
+        Customers = (customers.Value ?? new()).ToDictionary(c => c.Id);
     }
 }

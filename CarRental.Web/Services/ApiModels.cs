@@ -180,6 +180,21 @@ public static class Labels
     public static string Kr(decimal amount) => amount.ToString("N0", Danish) + " kr.";
     public static string Kr2(decimal amount) => amount.ToString("N2", Danish) + " kr.";
 
+    // "Forsinket 3 t" under et døgn, ellers "Forsinket 18 dage". end = aftalt aflevering.
+    public static string Overdue(DateTime end)
+    {
+        var late = DateTime.UtcNow - end.ToUniversalTime();
+        if (late.TotalHours < 24)
+            return $"Forsinket {Math.Max(1, (int)late.TotalHours)} t";
+
+        var days = (int)late.TotalDays;
+        return $"Forsinket {days} {(days == 1 ? "dag" : "dage")}";
+    }
+
+    // De to statusser, en bil selv kan have: i drift eller på værksted.
+    // Om den er udlejet eller booket, kommer fra bookingerne (se flådesiden).
+    public static readonly CarStatus[] OperationalStatuses = { Services.CarStatus.Available, Services.CarStatus.InMaintenance };
+
     public static string CarStatus(CarStatus status) => status switch
     {
         Services.CarStatus.Available => "Ledig",

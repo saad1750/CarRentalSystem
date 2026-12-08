@@ -19,7 +19,7 @@
         <div class="field">
             <label asp-for="Input.Status">Status</label>
             <select asp-for="Input.Status">
-                @foreach (var s in Enum.GetValues<CarStatus>())
+                @foreach (var s in Labels.OperationalStatuses)
                 {
                     <option value="@((int)s)" selected="@(s == Model.Input.Status)">@Labels.CarStatus(s)</option>
                 }
