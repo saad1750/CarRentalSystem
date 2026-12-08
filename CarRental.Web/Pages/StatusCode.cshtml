@@ -2,12 +2,12 @@
 @attribute [Microsoft.AspNetCore.Authorization.AllowAnonymous]
 @* Vises ved fejlkoder som 404 (siden findes ikke). Sat op i Program.cs med UseStatusCodePagesWithReExecute. *@
 @{
-    var code = RouteData.Values["code"]?.ToString();
-    var notFound = code == "404";
+    var statusCode = RouteData.Values["code"]?.ToString();
+    var notFound = statusCode == "404";
     ViewData["Title"] = notFound ? "Siden findes ikke" : "Der skete en fejl";
 }
 <div class="status-page">
-    <p class="status-code">@code</p>
+    <p class="status-code">@statusCode</p>
     <h1>@(notFound ? "Vi kunne ikke finde siden" : "Noget gik galt")</h1>
     <p class="muted">
         @(notFound
