@@ -19,7 +19,7 @@ Uden gyldigt token svarer servicen `401 Unauthorized`.
 | Metode | Route | Beskrivelse |
 |---|---|---|
 | POST | `/api/v1/payments` | Betal en booking. Body: `{ "bookingId": 5, "amount": 1197 }`. Header: `Idempotency-Key` (anbefalet). |
-| GET | `/api/v1/payments/booking/{bookingId}` | Seneste betaling for en booking |
+| GET | `/api/v1/payments/booking/{bookingId}` | Seneste betaling for en booking. En kunde kan kun se sine egne bookinger (tjekkes hos Booking Service; en andens booking giver `404`, Booking Service nede giver `503`). Admin/Employee kan se alle |
 | GET | `/api/v1/payments?bookingId=1&bookingId=2` | Kun Admin/Employee: seneste betaling for flere bookinger på én gang (højst 100). Bruges af personalets overblik |
 
 Før der trækkes penge, spørger servicen Booking Service (REST `GET /api/v1/bookings/{bookingId}` med kundens eget token), om bookingen tilhører kunden (JWT `sub`), og om beløbet er bookingens pris. Klientens beløb stoles der ikke på:
@@ -103,6 +103,6 @@ Frontend: betalingssiden ligger i `CarRental.Web/Pages/Payment` (http://localhos
 ## Tests
 
 `CarRental.PaymentService.Tests`:
-- `PaymentApiIntegrationTests` – hele servicen over HTTP mod rigtig PostgreSQL og RabbitMQ (Testcontainers): betaling, idempotens, 401 uden/med ugyldigt token, og afvisning af forkert beløb (400), andres booking (404) og Booking Service nede (503). Booking Service erstattes af `FakeBookingClient`.
+- `PaymentApiIntegrationTests` – hele servicen over HTTP mod rigtig PostgreSQL og RabbitMQ (Testcontainers): betaling, idempotens, 401 uden/med ugyldigt token, og afvisning af forkert beløb (400), andres booking (404) og Booking Service nede (503), og at en kunde ikke kan slå en andens betaling op (404), mens en medarbejder kan. Booking Service erstattes af `FakeBookingClient`.
 - `PaymentServiceTests` – unit tests (InMemory-database, fake RabbitMQ): betaling, idempotency key, opslag.
 - `PaymentRefundIntegrationTests` – integrationstests mod rigtig PostgreSQL (Testcontainers, kræver Docker): refund, dobbelt refund, 10 samtidige refunds, commutative rækkefølge, samtidige requests med samme idempotency key. Kører de rigtige migrations.

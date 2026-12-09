@@ -286,6 +286,47 @@ public class PaymentApiIntegrationTests
         Assert.That(await PaymentsInDatabaseAsync(bookingId), Is.Empty);
     }
 
+    // ---------- Security: en kunde kan kun se betalingen for sine egne bookinger ----------
+
+    [Test]
+    public async Task Get_OtherCustomersBooking_Returns404()
+    {
+        var bookingId = NewBookingId();
+        await _client.PostAsJsonAsync(Route, new { bookingId, amount = 300m });
+        _bookings.Answers[bookingId] = BookingCheck.NotFound; // bookingen tilhører en anden kunde
+
+        var response = await _client.GetAsync($"{Route}/booking/{bookingId}");
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+    }
+
+    [Test]
+    public async Task Get_BookingServiceDown_Returns503()
+    {
+        var bookingId = NewBookingId();
+        await _client.PostAsJsonAsync(Route, new { bookingId, amount = 300m });
+        _bookings.Answers[bookingId] = BookingCheck.Unavailable;
+
+        var response = await _client.GetAsync($"{Route}/booking/{bookingId}");
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
+    }
+
+    [Test]
+    public async Task Get_AsEmployee_CanSeeAnyCustomersPayment()
+    {
+        var bookingId = NewBookingId();
+        await _client.PostAsJsonAsync(Route, new { bookingId, amount = 300m });
+        _bookings.Answers[bookingId] = BookingCheck.NotFound; // ikke medarbejderens egen booking
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"{Route}/booking/{bookingId}");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer",
+            CreateToken(JwtKey, DateTime.UtcNow.AddMinutes(30), role: "Employee"));
+        var response = await _client.SendAsync(request);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+    }
+
     // ---------- Betalingsstatus for personalets overblik ----------
 
     [Test]
@@ -430,4 +471,11 @@ public class FakeBookingClient : IBookingClient
     public Task<BookingCheck> CheckAsync(int bookingId, decimal amount, string customerId, string? authorization,
         CancellationToken ct = default) =>
         Task.FromResult(Answers.TryGetValue(bookingId, out var answer) ? answer : BookingCheck.Ok);
+
+    // Ejerskab: kun NotFound og Unavailable betyder noget her. WrongAmount er stadig kundens egen booking.
+    public Task<BookingCheck> CheckOwnerAsync(int bookingId, string customerId, string? authorization,
+        CancellationToken ct = default) =>
+        Task.FromResult(Answers.TryGetValue(bookingId, out var answer) && answer != BookingCheck.WrongAmount
+            ? answer
+            : BookingCheck.Ok);
 }

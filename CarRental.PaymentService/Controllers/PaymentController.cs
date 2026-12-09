@@ -81,9 +81,26 @@ public class PaymentController : ControllerBase
         return Ok(await _paymentService.GetLatestByBookingIdsAsync(bookingId));
     }
 
+    // Security: en kunde må kun se betalingen for sine egne bookinger. Personalet må se alle.
+    // Ejerskabet tjekkes hos Booking Service, ligesom ved betaling. En andens booking giver 404,
+    // så man ikke kan gætte sig til, hvilke booking-numre der findes.
     [HttpGet("booking/{bookingId:int}")]
     public async Task<IActionResult> GetByBooking(int bookingId)
     {
+        if (!User.IsInRole("Admin") && !User.IsInRole("Employee"))
+        {
+            var customerId = User.FindFirst("sub")?.Value;
+            if (string.IsNullOrEmpty(customerId))
+                return Forbid();
+
+            var check = await _bookings.CheckOwnerAsync(bookingId, customerId,
+                Request.Headers.Authorization.ToString(), HttpContext.RequestAborted);
+            if (check == BookingCheck.NotFound)
+                return NotFound();
+            if (check == BookingCheck.Unavailable)
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, "Booking Service is unavailable. Try again.");
+        }
+
         var payment = await _paymentService.GetByBookingIdAsync(bookingId);
         return payment is null ? NotFound() : Ok(payment);
     }

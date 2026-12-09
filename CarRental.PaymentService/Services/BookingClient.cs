@@ -18,6 +18,11 @@ public interface IBookingClient
 {
     Task<BookingCheck> CheckAsync(int bookingId, decimal amount, string customerId, string? authorization,
         CancellationToken ct = default);
+
+    // Kun ejerskab: tilhører bookingen kunden? Bruges, når en kunde slår en betaling op.
+    // Svarer Ok, NotFound eller Unavailable (aldrig WrongAmount).
+    Task<BookingCheck> CheckOwnerAsync(int bookingId, string customerId, string? authorization,
+        CancellationToken ct = default);
 }
 
 public class BookingClient : IBookingClient
@@ -37,6 +42,24 @@ public class BookingClient : IBookingClient
     public async Task<BookingCheck> CheckAsync(int bookingId, decimal amount, string customerId,
         string? authorization, CancellationToken ct = default)
     {
+        var (check, booking) = await FetchOwnBookingAsync(bookingId, customerId, authorization, ct);
+        if (check != BookingCheck.Ok)
+            return check;
+
+        return booking!.TotalPrice == amount ? BookingCheck.Ok : BookingCheck.WrongAmount;
+    }
+
+    public async Task<BookingCheck> CheckOwnerAsync(int bookingId, string customerId,
+        string? authorization, CancellationToken ct = default)
+    {
+        var (check, _) = await FetchOwnBookingAsync(bookingId, customerId, authorization, ct);
+        return check;
+    }
+
+    // Henter bookingen hos Booking Service og tjekker, at den er kundens egen.
+    private async Task<(BookingCheck Check, BookingDto? Booking)> FetchOwnBookingAsync(int bookingId,
+        string customerId, string? authorization, CancellationToken ct)
+    {
         // Selve bookingen. Kundens token sendes med, så Booking Service selv
         // tjekker, at man kun kan se sine egne bookinger (403 ellers).
         using var request = new HttpRequestMessage(HttpMethod.Get, $"api/v1/bookings/{bookingId}");
@@ -47,24 +70,24 @@ public class BookingClient : IBookingClient
         {
             using var response = await _http.SendAsync(request, ct);
             if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
-                return BookingCheck.NotFound;
+                return (BookingCheck.NotFound, null);
             if (!response.IsSuccessStatusCode)
             {
                 _logger.LogWarning("Booking Service answered {Status} for booking {BookingId}",
                     (int)response.StatusCode, bookingId);
-                return BookingCheck.Unavailable;
+                return (BookingCheck.Unavailable, null);
             }
 
             var booking = await response.Content.ReadFromJsonAsync<BookingDto>(cancellationToken: ct);
             if (booking is null || booking.CustomerId.ToString() != customerId)
-                return BookingCheck.NotFound;
+                return (BookingCheck.NotFound, null);
 
-            return booking.TotalPrice == amount ? BookingCheck.Ok : BookingCheck.WrongAmount;
+            return (BookingCheck.Ok, booking);
         }
         catch (Exception ex) when ((ex is HttpRequestException || ex is TaskCanceledException) && !ct.IsCancellationRequested)
         {
             _logger.LogWarning(ex, "Could not reach Booking Service for booking {BookingId}", bookingId);
-            return BookingCheck.Unavailable;
+            return (BookingCheck.Unavailable, null);
         }
     }
 }
