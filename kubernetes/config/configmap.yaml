@@ -13,3 +13,8 @@ data:
   Logging__Console__FormatterName: "json"
   Logging__Console__FormatterOptions__TimestampFormat: "yyyy-MM-ddTHH:mm:ss.fffZ"
   Logging__Console__FormatterOptions__UseUtcTimestamp: "true"
+  # Kun advarsler og fejl fra frameworket (ASP.NET Core, EF Core's SQL-logs osv.), så vores
+  # egne logs (CarRental.*) ikke drukner. Vores egne services logger stadig Information.
+  Logging__LogLevel__Default: "Information"
+  Logging__LogLevel__Microsoft: "Warning"
+  Logging__LogLevel__System: "Warning"

@@ -92,10 +92,11 @@ data:
     : true,\n        \"sortOrder\": \"Descending\",\n        \"dedupStrategy\": \"none\"\n      },\n \
     \     \"targets\": [\n        {\n          \"refId\": \"A\",\n          \"datasource\": {\n      \
     \      \"type\": \"loki\",\n            \"uid\": \"loki\"\n          },\n          \"expr\": \"{namespace=\\\
-    \"default\\\", app=~\\\"$service\\\"} |= \\\"$search\\\" | json | line_format \\\"{{.app}} | {{.LogLevel}}\
-    \ | {{.Message}}\\\"\"\n        }\n      ]\n    }\n  ],\n  \"templating\": {\n    \"list\": [\n  \
-    \    {\n        \"type\": \"custom\",\n        \"name\": \"service\",\n        \"label\": \"Service\"\
-    ,\n        \"multi\": true,\n        \"includeAll\": true,\n        \"allValue\": \"api-gateway|user-service|car-service|booking-service|payment-service|notification-service|web\"\
+    \"default\\\", app=~\\\"$service\\\"} |= \\\"$search\\\" | json | label_format level=`{{ ToLower .LogLevel\
+    \ }}` | line_format \\\"{{.app}} | {{.Category}} | {{.Message}}\\\"\"\n        }\n      ]\n    }\n\
+    \  ],\n  \"templating\": {\n    \"list\": [\n      {\n        \"type\": \"custom\",\n        \"name\"\
+    : \"service\",\n        \"label\": \"Service\",\n        \"multi\": true,\n        \"includeAll\"\
+    : true,\n        \"allValue\": \"api-gateway|user-service|car-service|booking-service|payment-service|notification-service|web\"\
     ,\n        \"query\": \"api-gateway,user-service,car-service,booking-service,payment-service,notification-service,web\"\
     ,\n        \"current\": {\n          \"selected\": true,\n          \"text\": [\n            \"All\"\
     \n          ],\n          \"value\": [\n            \"$__all\"\n          ]\n        },\n        \"\
