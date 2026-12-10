@@ -48,3 +48,8 @@ alloy:
 controller:
   type: deployment   # én instans er nok, da loggene hentes via API'et (ikke fra nodens disk)
   replicas: 1
+
+# Ingen ekstra sidecar til at genindlæse konfigurationen (sparer et billede fra quay.io).
+# Ændres alloy-values.yaml, kør: helm upgrade alloy grafana/alloy -n monitoring -f monitoring/alloy-values.yaml
+configReloader:
+  enabled: false

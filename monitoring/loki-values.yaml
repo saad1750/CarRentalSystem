@@ -44,3 +44,8 @@ resultsCache: { enabled: false }
 lokiCanary: { enabled: false }
 test: { enabled: false }
 minio: { enabled: false }
+
+# Ingen sidecar til alert-regler (bruges ikke her) – sparer et ekstra billede.
+sidecar:
+  rules:
+    enabled: false
