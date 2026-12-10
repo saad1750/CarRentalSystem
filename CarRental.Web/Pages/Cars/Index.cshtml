@@ -88,7 +88,7 @@
 {
     <div class="results-head" id="anbefaling">
         <h2>Anbefalet til jer</h2>
-        <span class="muted">@(rec.Source == "AI" ? "af AI (Ollama)" : "AI er ikke tilgængelig – her er de billigste passende biler")</span>
+        <span class="muted">@(rec.Source == "AI" ? "af AI (Ollama)" : rec.Source == "AI (cached)" ? "af AI (Ollama, fra cache)" : "AI er ikke tilgængelig – her er de billigste passende biler")</span>
     </div>
     @if (rec.Recommendations.Count == 0)
     {
