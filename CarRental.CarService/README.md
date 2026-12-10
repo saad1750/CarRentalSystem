@@ -101,6 +101,8 @@ customers can reserve the same car at the same time.
                      │                                       │
           cars  (write model, tombstones) ──projector──▶ car_listings (read model)
                                                              │
+                                          CachedCarRecommendationService (IMemoryCache)
+                                                             │
                                           CarRecommendationService ──▶ Ollama
 ```
 
@@ -108,6 +110,7 @@ customers can reserve the same car at the same time.
 - **Tombstone**: `DELETE` sætter `IsDeleted`/`DeletedAt` i stedet for at slette rækken, så gamle bookinger stadig peger på en gyldig bil. Et globalt EF Core query filter skjuler slettede biler. `GET /api/v1/cars/deleted` (Admin) viser dem.
 - **GraphQL** (`/graphql`, åben): `carsPage(location, type, maxPricePerDay, minPassengers, onlyAvailable, page, pageSize, from, to)` med sidevisning (`items`, `totalCount`, `totalPages`, `hasNextPage`, standard 12 pr. side, maks. 100). Med `from`/`to` vises kun biler uden reservation i perioden. `carById(carId)` og `recommendCars(passengers, maxPricePerDay, wishes)`. Det gamle felt `cars` uden sidevisning er markeret `@deprecated`. Frontenden (`CarRental.Web/Pages/Cars`) bruger GraphQL, booking og betaling bruger REST.
 - **AI (Ollama)**: kandidater forfiltreres i read-modellen (ledig, nok pladser, under maks-pris), sprogmodellen rangerer dem med en begrundelse, og svaret valideres mod kandidaternes id'er (beskytter mod hallucinationer og prompt injection). Er Ollama nede, langsom (`Ollama:TimeoutSeconds`) eller svarer forkert, returneres de billigste passende biler med `source: "Fallback"`.
+- **Caching (IMemoryCache)**: `CachedCarRecommendationService` ligger foran AI'en (Cache-Aside). Svar fra sprogmodellen gemmes i hukommelsen i 10 minutter under en nøgle af passagerer, maks-pris og en hash af ønskerne, så samme spørgsmål svarer med det samme i stedet for efter flere sekunder (`source: "AI (cached)"`). Kun bil-id'er og begrundelser caches, aldrig pris eller ledighed: ved et cache-hit slås bilerne op igen i read-modellen, så bookede eller for dyre biler fjernes. Fallback-svar caches ikke. Cachen er lokal pr. pod; et cache-miss koster kun et ekstra kald til Ollama, så en fælles cache som Redis er ikke nødvendig.
 
 ```graphql
 query {

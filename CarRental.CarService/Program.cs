@@ -60,7 +60,14 @@ builder.Services.AddHttpClient<ILlmClient, OllamaClient>((sp, http) =>
     http.BaseAddress = new Uri(options.BaseUrl.TrimEnd('/') + "/");
     http.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
 });
-builder.Services.AddScoped<ICarRecommendationService, CarRecommendationService>();
+// Caching: AI-svar gemmes i hukommelsen i 10 min (se CachedCarRecommendationService).
+builder.Services.AddMemoryCache();
+builder.Services.AddScoped<CarRecommendationService>();
+builder.Services.AddScoped<ICarRecommendationService>(sp => new CachedCarRecommendationService(
+    sp.GetRequiredService<CarRecommendationService>(),
+    sp.GetRequiredService<ICarQueryService>(),
+    sp.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>(),
+    sp.GetRequiredService<ILogger<CachedCarRecommendationService>>()));
 
 // GraphQL (HotChocolate): læse-API'et til frontenden. Endpoint: /graphql
 builder.Services
