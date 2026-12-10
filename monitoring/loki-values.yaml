@@ -1,0 +1,46 @@
+# Loki: central log-samling for alle pods (Helm chart grafana/loki).
+# Lokalt kører Loki som én pod (SingleBinary) og gemmer loggene på disk.
+# I produktion: SimpleScalable/Distributed-mode og objekt-storage (fx Azure Blob eller S3).
+#   helm install loki grafana/loki -n monitoring -f monitoring/loki-values.yaml
+deploymentMode: SingleBinary
+
+loki:
+  auth_enabled: false            # én "tenant" – ingen login mellem Alloy/Grafana og Loki lokalt
+  commonConfig:
+    replication_factor: 1
+  storage:
+    type: filesystem
+  schemaConfig:
+    configs:
+      - from: "2024-04-01"
+        store: tsdb
+        object_store: filesystem
+        schema: v13
+        index:
+          prefix: loki_index_
+          period: 24h
+  limits_config:
+    retention_period: 72h        # logs gemmes i 3 døgn lokalt
+  compactor:
+    retention_enabled: true
+    delete_request_store: filesystem
+
+singleBinary:
+  replicas: 1
+  persistence:
+    enabled: true
+    size: 5Gi
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 1Gi }
+
+# Komponenter der kun giver mening i et stort setup – slået fra lokalt.
+read: { replicas: 0 }
+write: { replicas: 0 }
+backend: { replicas: 0 }
+gateway: { enabled: false }      # Alloy og Grafana taler direkte med http://loki:3100
+chunksCache: { enabled: false }
+resultsCache: { enabled: false }
+lokiCanary: { enabled: false }
+test: { enabled: false }
+minio: { enabled: false }

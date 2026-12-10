@@ -84,14 +84,69 @@ kubectl get scaledjobs
 kubectl get jobs -w      # nye jobs dukker op, når der laves bookinger
 ```
 
-## Monitorering (Prometheus + Grafana)
+## Monitorering og logging (Prometheus, Loki og Grafana)
 
-Installeres med Helm (kube-prometheus-stack). Ingen kodeændringer nødvendige:
-Prometheus samler CPU, hukommelse, genstarter og antal pods for alle pods i clusteret,
-og Grafana viser det som dashboards.
+Ingen kodeændringer nødvendige – alt installeres med Helm i namespacet `monitoring`:
+
+| Værktøj | Opgave |
+|---|---|
+| **Prometheus** | Metrics: CPU, hukommelse, genstarter og antal pods for alle pods |
+| **Loki** | Logs: samler loggene fra alle services ét sted, så man kan søge på tværs |
+| **Grafana Alloy** | Opsamler: læser loggene fra alle pods og sender dem til Loki |
+| **Grafana** | Viser metrics og logs i ét dashboard |
+
+### Installér (én gang pr. cluster)
 
 ```powershell
 winget install Helm.Helm        # én gang pr. computer (genstart PowerShell bagefter)
 helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm repo add grafana https://grafana.github.io/helm-charts
 helm repo update
-helm install monitoring prometheus-community/kube-prometheus-stack -n monitoring --create-namespace --set
+
+# Metrics + Grafana
+helm install monitoring prometheus-community/kube-prometheus-stack -n monitoring --create-namespace --set prometheus-node-exporter.hostRootFsMount.enabled=false
+
+# Logs: Loki (lager) og Alloy (opsamler)
+helm install loki grafana/loki -n monitoring -f monitoring/loki-values.yaml
+helm install alloy grafana/alloy -n monitoring -f monitoring/alloy-values.yaml
+
+# Loki som datakilde i Grafana + vores dashboard
+kubectl apply -f monitoring/loki-datasource.yaml
+kubectl apply -f monitoring/carrental-dashboard.yaml
+kubectl rollout restart deployment monitoring-grafana -n monitoring
+
+kubectl get pods -n monitoring   # vent til alt er Running
+```
+
+Services skriver logs som JSON (én linje pr. log), sat i `config/configmap.yaml`
+(`Logging__Console__FormatterName=json`). Efter ændringen: `kubectl apply -R -f kubernetes`
+og `kubectl rollout restart deployment`.
+
+### Åbn Grafana
+
+```powershell
+kubectl port-forward svc/monitoring-grafana -n monitoring 3000:80
+# Password til brugeren admin:
+kubectl get secret monitoring-grafana -n monitoring -o jsonpath="{.data.admin-password}" | ForEach-Object { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($_)) }
+```
+
+http://localhost:3000 → Dashboards → **Car Rental System – overblik**:
+
+- Øverst: CPU, hukommelse, antal pods (autoscaling) og genstarter (Prometheus).
+- Nederst: **advarsler og fejl pr. service** og **logs fra alle services** (Loki).
+  Skriv fx et booking-id i søgefeltet øverst for at følge hele sagaen på tværs af
+  Booking, Payment og Notification.
+
+Fri søgning: **Explore** → datakilde **Loki**, fx
+
+```logql
+{namespace="default", app="payment-service"} | json | LogLevel="Error"
+{namespace="default"} |= "booking 12"
+```
+
+### I produktion
+
+Loki kører her som én pod med lokal disk og gemmer logs i 72 timer. I en rigtig cloud
+ville Loki køre skaleret med objekt-storage (fx Azure Blob/S3), eller man ville bruge en
+managed løsning (Grafana Cloud, Azure Monitor). Princippet er det samme: services skriver
+til stdout, en opsamler sender loggene videre, og man søger ét sted.

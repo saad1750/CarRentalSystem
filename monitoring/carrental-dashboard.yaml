@@ -10,77 +10,96 @@ metadata:
   labels:
     grafana_dashboard: '1'
 data:
-  carrental-overview.json: "{\n  \"title\": \"Car Rental System – overblik\",\n  \"\
-    uid\": \"carrental-overview\",\n  \"schemaVersion\": 39,\n  \"time\": {\n    \"\
-    from\": \"now-30m\",\n    \"to\": \"now\"\n  },\n  \"refresh\": \"10s\",\n  \"\
-    tags\": [\n    \"carrental\"\n  ],\n  \"panels\": [\n    {\n      \"id\": 1,\n\
-    \      \"type\": \"timeseries\",\n      \"title\": \"CPU pr. pod (cores)\",\n\
-    \      \"gridPos\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"w\": 12,\n\
-    \        \"h\": 8\n      },\n      \"datasource\": {\n        \"type\": \"prometheus\"\
-    ,\n        \"uid\": \"prometheus\"\n      },\n      \"fieldConfig\": {\n     \
-    \   \"defaults\": {\n          \"unit\": \"short\"\n        },\n        \"overrides\"\
-    : []\n      },\n      \"options\": {\n        \"legend\": {\n          \"displayMode\"\
-    : \"table\",\n          \"placement\": \"right\",\n          \"calcs\": [\n  \
-    \          \"lastNotNull\"\n          ]\n        }\n      },\n      \"targets\"\
-    : [\n        {\n          \"refId\": \"A\",\n          \"expr\": \"max by (pod)\
-    \ (rate(container_cpu_usage_seconds_total{namespace=\\\"default\\\",pod!=\\\"\\\
-    \"}[2m]))\",\n          \"legendFormat\": \"{{pod}}\"\n        }\n      ]\n  \
-    \  },\n    {\n      \"id\": 2,\n      \"type\": \"timeseries\",\n      \"title\"\
-    : \"Hukommelse pr. pod\",\n      \"gridPos\": {\n        \"x\": 12,\n        \"\
-    y\": 0,\n        \"w\": 12,\n        \"h\": 8\n      },\n      \"datasource\"\
-    : {\n        \"type\": \"prometheus\",\n        \"uid\": \"prometheus\"\n    \
-    \  },\n      \"fieldConfig\": {\n        \"defaults\": {\n          \"unit\":\
-    \ \"bytes\"\n        },\n        \"overrides\": []\n      },\n      \"options\"\
-    : {\n        \"legend\": {\n          \"displayMode\": \"table\",\n          \"\
-    placement\": \"right\",\n          \"calcs\": [\n            \"lastNotNull\"\n\
-    \          ]\n        }\n      },\n      \"targets\": [\n        {\n         \
-    \ \"refId\": \"A\",\n          \"expr\": \"max by (pod) (container_memory_working_set_bytes{namespace=\\\
-    \"default\\\",pod!=\\\"\\\"})\",\n          \"legendFormat\": \"{{pod}}\"\n  \
-    \      }\n      ]\n    },\n    {\n      \"id\": 3,\n      \"type\": \"timeseries\"\
-    ,\n      \"title\": \"Antal pods pr. service (autoscaling)\",\n      \"gridPos\"\
-    : {\n        \"x\": 0,\n        \"y\": 8,\n        \"w\": 12,\n        \"h\":\
-    \ 8\n      },\n      \"datasource\": {\n        \"type\": \"prometheus\",\n  \
-    \      \"uid\": \"prometheus\"\n      },\n      \"fieldConfig\": {\n        \"\
-    defaults\": {\n          \"unit\": \"short\"\n        },\n        \"overrides\"\
-    : []\n      },\n      \"options\": {\n        \"legend\": {\n          \"displayMode\"\
-    : \"table\",\n          \"placement\": \"right\",\n          \"calcs\": [\n  \
-    \          \"lastNotNull\"\n          ]\n        }\n      },\n      \"targets\"\
-    : [\n        {\n          \"refId\": \"A\",\n          \"expr\": \"kube_deployment_status_replicas{namespace=\\\
-    \"default\\\"}\",\n          \"legendFormat\": \"{{deployment}}\"\n        }\n\
-    \      ]\n    },\n    {\n      \"id\": 4,\n      \"type\": \"timeseries\",\n \
-    \     \"title\": \"Genstarter pr. pod (seneste time)\",\n      \"gridPos\": {\n\
-    \        \"x\": 12,\n        \"y\": 8,\n        \"w\": 12,\n        \"h\": 8\n\
-    \      },\n      \"datasource\": {\n        \"type\": \"prometheus\",\n      \
-    \  \"uid\": \"prometheus\"\n      },\n      \"fieldConfig\": {\n        \"defaults\"\
-    : {\n          \"unit\": \"short\"\n        },\n        \"overrides\": []\n  \
-    \    },\n      \"options\": {\n        \"legend\": {\n          \"displayMode\"\
-    : \"table\",\n          \"placement\": \"right\",\n          \"calcs\": [\n  \
-    \          \"lastNotNull\"\n          ]\n        }\n      },\n      \"targets\"\
-    : [\n        {\n          \"refId\": \"A\",\n          \"expr\": \"sum by (pod)\
-    \ (increase(kube_pod_container_status_restarts_total{namespace=\\\"default\\\"\
-    }[1h]))\",\n          \"legendFormat\": \"{{pod}}\"\n        }\n      ]\n    },\n\
-    \    {\n      \"id\": 5,\n      \"type\": \"timeseries\",\n      \"title\": \"\
-    Netværk ind pr. pod\",\n      \"gridPos\": {\n        \"x\": 0,\n        \"y\"\
-    : 16,\n        \"w\": 12,\n        \"h\": 8\n      },\n      \"datasource\": {\n\
-    \        \"type\": \"prometheus\",\n        \"uid\": \"prometheus\"\n      },\n\
-    \      \"fieldConfig\": {\n        \"defaults\": {\n          \"unit\": \"Bps\"\
-    \n        },\n        \"overrides\": []\n      },\n      \"options\": {\n    \
-    \    \"legend\": {\n          \"displayMode\": \"table\",\n          \"placement\"\
-    : \"right\",\n          \"calcs\": [\n            \"lastNotNull\"\n          ]\n\
-    \        }\n      },\n      \"targets\": [\n        {\n          \"refId\": \"\
-    A\",\n          \"expr\": \"max by (pod) (rate(container_network_receive_bytes_total{namespace=\\\
-    \"default\\\",pod!=\\\"\\\"}[2m]))\",\n          \"legendFormat\": \"{{pod}}\"\
-    \n        }\n      ]\n    },\n    {\n      \"id\": 6,\n      \"type\": \"timeseries\"\
-    ,\n      \"title\": \"CPU i forhold til request (KEDA skalerer ved 70 %)\",\n\
-    \      \"gridPos\": {\n        \"x\": 12,\n        \"y\": 16,\n        \"w\":\
-    \ 12,\n        \"h\": 8\n      },\n      \"datasource\": {\n        \"type\":\
-    \ \"prometheus\",\n        \"uid\": \"prometheus\"\n      },\n      \"fieldConfig\"\
-    : {\n        \"defaults\": {\n          \"unit\": \"percent\"\n        },\n  \
-    \      \"overrides\": []\n      },\n      \"options\": {\n        \"legend\":\
-    \ {\n          \"displayMode\": \"table\",\n          \"placement\": \"right\"\
-    ,\n          \"calcs\": [\n            \"lastNotNull\"\n          ]\n        }\n\
-    \      },\n      \"targets\": [\n        {\n          \"refId\": \"A\",\n    \
-    \      \"expr\": \"100 * max by (pod) (rate(container_cpu_usage_seconds_total{namespace=\\\
-    \"default\\\",pod!=\\\"\\\"}[2m])) / sum by (pod) (kube_pod_container_resource_requests{namespace=\\\
-    \"default\\\",resource=\\\"cpu\\\"})\",\n          \"legendFormat\": \"{{pod}}\"\
-    \n        }\n      ]\n    }\n  ]\n}"
+  carrental-overview.json: "{\n  \"title\": \"Car Rental System – overblik\",\n  \"uid\": \"carrental-overview\"\
+    ,\n  \"schemaVersion\": 39,\n  \"time\": {\n    \"from\": \"now-30m\",\n    \"to\": \"now\"\n  },\n\
+    \  \"refresh\": \"10s\",\n  \"tags\": [\n    \"carrental\"\n  ],\n  \"panels\": [\n    {\n      \"\
+    id\": 1,\n      \"type\": \"timeseries\",\n      \"title\": \"CPU pr. pod (cores)\",\n      \"gridPos\"\
+    : {\n        \"x\": 0,\n        \"y\": 0,\n        \"w\": 12,\n        \"h\": 8\n      },\n      \"\
+    datasource\": {\n        \"type\": \"prometheus\",\n        \"uid\": \"prometheus\"\n      },\n  \
+    \    \"fieldConfig\": {\n        \"defaults\": {\n          \"unit\": \"short\"\n        },\n    \
+    \    \"overrides\": []\n      },\n      \"options\": {\n        \"legend\": {\n          \"displayMode\"\
+    : \"table\",\n          \"placement\": \"right\",\n          \"calcs\": [\n            \"lastNotNull\"\
+    \n          ]\n        }\n      },\n      \"targets\": [\n        {\n          \"refId\": \"A\",\n\
+    \          \"expr\": \"max by (pod) (rate(container_cpu_usage_seconds_total{namespace=\\\"default\\\
+    \",pod!=\\\"\\\"}[2m]))\",\n          \"legendFormat\": \"{{pod}}\"\n        }\n      ]\n    },\n\
+    \    {\n      \"id\": 2,\n      \"type\": \"timeseries\",\n      \"title\": \"Hukommelse pr. pod\"\
+    ,\n      \"gridPos\": {\n        \"x\": 12,\n        \"y\": 0,\n        \"w\": 12,\n        \"h\"\
+    : 8\n      },\n      \"datasource\": {\n        \"type\": \"prometheus\",\n        \"uid\": \"prometheus\"\
+    \n      },\n      \"fieldConfig\": {\n        \"defaults\": {\n          \"unit\": \"bytes\"\n   \
+    \     },\n        \"overrides\": []\n      },\n      \"options\": {\n        \"legend\": {\n     \
+    \     \"displayMode\": \"table\",\n          \"placement\": \"right\",\n          \"calcs\": [\n \
+    \           \"lastNotNull\"\n          ]\n        }\n      },\n      \"targets\": [\n        {\n \
+    \         \"refId\": \"A\",\n          \"expr\": \"max by (pod) (container_memory_working_set_bytes{namespace=\\\
+    \"default\\\",pod!=\\\"\\\"})\",\n          \"legendFormat\": \"{{pod}}\"\n        }\n      ]\n  \
+    \  },\n    {\n      \"id\": 3,\n      \"type\": \"timeseries\",\n      \"title\": \"Antal pods pr.\
+    \ service (autoscaling)\",\n      \"gridPos\": {\n        \"x\": 0,\n        \"y\": 8,\n        \"\
+    w\": 12,\n        \"h\": 8\n      },\n      \"datasource\": {\n        \"type\": \"prometheus\",\n\
+    \        \"uid\": \"prometheus\"\n      },\n      \"fieldConfig\": {\n        \"defaults\": {\n  \
+    \        \"unit\": \"short\"\n        },\n        \"overrides\": []\n      },\n      \"options\":\
+    \ {\n        \"legend\": {\n          \"displayMode\": \"table\",\n          \"placement\": \"right\"\
+    ,\n          \"calcs\": [\n            \"lastNotNull\"\n          ]\n        }\n      },\n      \"\
+    targets\": [\n        {\n          \"refId\": \"A\",\n          \"expr\": \"kube_deployment_status_replicas{namespace=\\\
+    \"default\\\"}\",\n          \"legendFormat\": \"{{deployment}}\"\n        }\n      ]\n    },\n  \
+    \  {\n      \"id\": 4,\n      \"type\": \"timeseries\",\n      \"title\": \"Genstarter pr. pod (seneste\
+    \ time)\",\n      \"gridPos\": {\n        \"x\": 12,\n        \"y\": 8,\n        \"w\": 12,\n    \
+    \    \"h\": 8\n      },\n      \"datasource\": {\n        \"type\": \"prometheus\",\n        \"uid\"\
+    : \"prometheus\"\n      },\n      \"fieldConfig\": {\n        \"defaults\": {\n          \"unit\"\
+    : \"short\"\n        },\n        \"overrides\": []\n      },\n      \"options\": {\n        \"legend\"\
+    : {\n          \"displayMode\": \"table\",\n          \"placement\": \"right\",\n          \"calcs\"\
+    : [\n            \"lastNotNull\"\n          ]\n        }\n      },\n      \"targets\": [\n       \
+    \ {\n          \"refId\": \"A\",\n          \"expr\": \"sum by (pod) (increase(kube_pod_container_status_restarts_total{namespace=\\\
+    \"default\\\"}[1h]))\",\n          \"legendFormat\": \"{{pod}}\"\n        }\n      ]\n    },\n   \
+    \ {\n      \"id\": 5,\n      \"type\": \"timeseries\",\n      \"title\": \"Netværk ind pr. pod\",\n\
+    \      \"gridPos\": {\n        \"x\": 0,\n        \"y\": 16,\n        \"w\": 12,\n        \"h\": 8\n\
+    \      },\n      \"datasource\": {\n        \"type\": \"prometheus\",\n        \"uid\": \"prometheus\"\
+    \n      },\n      \"fieldConfig\": {\n        \"defaults\": {\n          \"unit\": \"Bps\"\n     \
+    \   },\n        \"overrides\": []\n      },\n      \"options\": {\n        \"legend\": {\n       \
+    \   \"displayMode\": \"table\",\n          \"placement\": \"right\",\n          \"calcs\": [\n   \
+    \         \"lastNotNull\"\n          ]\n        }\n      },\n      \"targets\": [\n        {\n   \
+    \       \"refId\": \"A\",\n          \"expr\": \"max by (pod) (rate(container_network_receive_bytes_total{namespace=\\\
+    \"default\\\",pod!=\\\"\\\"}[2m]))\",\n          \"legendFormat\": \"{{pod}}\"\n        }\n      ]\n\
+    \    },\n    {\n      \"id\": 6,\n      \"type\": \"timeseries\",\n      \"title\": \"CPU i forhold\
+    \ til request (KEDA skalerer ved 70 %)\",\n      \"gridPos\": {\n        \"x\": 12,\n        \"y\"\
+    : 16,\n        \"w\": 12,\n        \"h\": 8\n      },\n      \"datasource\": {\n        \"type\":\
+    \ \"prometheus\",\n        \"uid\": \"prometheus\"\n      },\n      \"fieldConfig\": {\n        \"\
+    defaults\": {\n          \"unit\": \"percent\"\n        },\n        \"overrides\": []\n      },\n\
+    \      \"options\": {\n        \"legend\": {\n          \"displayMode\": \"table\",\n          \"\
+    placement\": \"right\",\n          \"calcs\": [\n            \"lastNotNull\"\n          ]\n      \
+    \  }\n      },\n      \"targets\": [\n        {\n          \"refId\": \"A\",\n          \"expr\":\
+    \ \"100 * max by (pod) (rate(container_cpu_usage_seconds_total{namespace=\\\"default\\\",pod!=\\\"\
+    \\\"}[2m])) / sum by (pod) (kube_pod_container_resource_requests{namespace=\\\"default\\\",resource=\\\
+    \"cpu\\\"})\",\n          \"legendFormat\": \"{{pod}}\"\n        }\n      ]\n    },\n    {\n     \
+    \ \"id\": 10,\n      \"type\": \"row\",\n      \"title\": \"Logs (Loki)\",\n      \"collapsed\": false,\n\
+    \      \"gridPos\": {\n        \"x\": 0,\n        \"y\": 24,\n        \"w\": 24,\n        \"h\": 1\n\
+    \      },\n      \"panels\": []\n    },\n    {\n      \"id\": 11,\n      \"type\": \"timeseries\"\
+    ,\n      \"title\": \"Advarsler og fejl pr. service (pr. minut)\",\n      \"gridPos\": {\n       \
+    \ \"x\": 0,\n        \"y\": 25,\n        \"w\": 24,\n        \"h\": 7\n      },\n      \"datasource\"\
+    : {\n        \"type\": \"loki\",\n        \"uid\": \"loki\"\n      },\n      \"fieldConfig\": {\n\
+    \        \"defaults\": {\n          \"unit\": \"short\",\n          \"custom\": {\n            \"\
+    drawStyle\": \"bars\",\n            \"fillOpacity\": 60\n          }\n        },\n        \"overrides\"\
+    : []\n      },\n      \"options\": {\n        \"legend\": {\n          \"displayMode\": \"table\"\
+    ,\n          \"placement\": \"right\",\n          \"calcs\": [\n            \"sum\"\n          ]\n\
+    \        }\n      },\n      \"targets\": [\n        {\n          \"refId\": \"A\",\n          \"datasource\"\
+    : {\n            \"type\": \"loki\",\n            \"uid\": \"loki\"\n          },\n          \"expr\"\
+    : \"sum by (app) (count_over_time({namespace=\\\"default\\\", app=~\\\"api-gateway|user-service|car-service|booking-service|payment-service|notification-service|web\\\
+    \"} | json | LogLevel=~\\\"Warning|Error|Critical\\\" [1m]))\",\n          \"legendFormat\": \"{{app}}\"\
+    \n        }\n      ]\n    },\n    {\n      \"id\": 12,\n      \"type\": \"logs\",\n      \"title\"\
+    : \"Logs fra alle services – filtrér med søgefeltet øverst (fx et booking-id)\",\n      \"gridPos\"\
+    : {\n        \"x\": 0,\n        \"y\": 32,\n        \"w\": 24,\n        \"h\": 14\n      },\n    \
+    \  \"datasource\": {\n        \"type\": \"loki\",\n        \"uid\": \"loki\"\n      },\n      \"options\"\
+    : {\n        \"showTime\": true,\n        \"showLabels\": false,\n        \"showCommonLabels\": false,\n\
+    \        \"wrapLogMessage\": true,\n        \"prettifyLogMessage\": false,\n        \"enableLogDetails\"\
+    : true,\n        \"sortOrder\": \"Descending\",\n        \"dedupStrategy\": \"none\"\n      },\n \
+    \     \"targets\": [\n        {\n          \"refId\": \"A\",\n          \"datasource\": {\n      \
+    \      \"type\": \"loki\",\n            \"uid\": \"loki\"\n          },\n          \"expr\": \"{namespace=\\\
+    \"default\\\", app=~\\\"$service\\\"} |= \\\"$search\\\" | json | line_format \\\"{{.app}} | {{.LogLevel}}\
+    \ | {{.Message}}\\\"\"\n        }\n      ]\n    }\n  ],\n  \"templating\": {\n    \"list\": [\n  \
+    \    {\n        \"type\": \"custom\",\n        \"name\": \"service\",\n        \"label\": \"Service\"\
+    ,\n        \"multi\": true,\n        \"includeAll\": true,\n        \"allValue\": \"api-gateway|user-service|car-service|booking-service|payment-service|notification-service|web\"\
+    ,\n        \"query\": \"api-gateway,user-service,car-service,booking-service,payment-service,notification-service,web\"\
+    ,\n        \"current\": {\n          \"selected\": true,\n          \"text\": [\n            \"All\"\
+    \n          ],\n          \"value\": [\n            \"$__all\"\n          ]\n        },\n        \"\
+    options\": []\n      },\n      {\n        \"type\": \"textbox\",\n        \"name\": \"search\",\n\
+    \        \"label\": \"Søg i logs (fx booking-id eller 'refund')\",\n        \"query\": \"\",\n   \
+    \     \"current\": {\n          \"text\": \"\",\n          \"value\": \"\"\n        }\n      }\n \
+    \   ]\n  }\n}"
