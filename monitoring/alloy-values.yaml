@@ -1,5 +1,5 @@
 # Grafana Alloy: opsamler logs fra alle pods og sender dem til Loki (Helm chart grafana/alloy).
-# Kører som én pod pr. node (DaemonSet) og læser loggene via Kubernetes API'et,
+# Kører som én pod (Deployment) og læser loggene fra alle pods via Kubernetes API'et,
 # så der kræves ingen ændringer i vores services – de skriver bare til stdout.
 #   helm install alloy grafana/alloy -n monitoring -f monitoring/alloy-values.yaml
 alloy:
