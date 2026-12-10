@@ -8,3 +8,13 @@ data:
   ASPNETCORE_URLS: "http://+:8080"
   Database__SeedTestData: "true"
   RabbitMQ__Host: "rabbitmq"              # Kubernetes DNS: navnet på RabbitMQ's Service
+  # Logging: én JSON-linje pr. log (i stedet for .NET's standard på to linjer), så Loki
+  # kan læse felterne LogLevel, Category og Message. Se monitoring/ og kubernetes/README.md.
+  Logging__Console__FormatterName: "json"
+  Logging__Console__FormatterOptions__TimestampFormat: "yyyy-MM-ddTHH:mm:ss.fffZ"
+  Logging__Console__FormatterOptions__UseUtcTimestamp: "true"
+  # Kun advarsler og fejl fra frameworket (ASP.NET Core, EF Core's SQL-logs osv.), så vores
+  # egne logs (CarRental.*) ikke drukner. Vores egne services logger stadig Information.
+  Logging__LogLevel__Default: "Information"
+  Logging__LogLevel__Microsoft: "Warning"
+  Logging__LogLevel__System: "Warning"

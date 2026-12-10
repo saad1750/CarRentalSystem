@@ -172,7 +172,7 @@ dotnet build CarRentalSystem.sln
 ## Installation – Kubernetes
 
 The production-like environment runs on the Kubernetes cluster in Docker Desktop, with KEDA
-autoscaling, a serverless Notification Service and Prometheus/Grafana monitoring. Short version:
+autoscaling, a serverless Notification Service, Prometheus/Grafana monitoring and central logging with Loki. Short version:
 
 1. Docker Desktop → Settings → Kubernetes → *Enable Kubernetes*.
 2. Install metrics-server and KEDA once (commands in the Kubernetes README).
@@ -293,7 +293,7 @@ CarRental.ApiGateway/            YARP gateway
 CarRental.Web/                   frontend
 CarRental.Shared/                shared contracts, published as a NuGet package
 kubernetes/                      manifests (one folder per component)
-monitoring/                      Grafana dashboard
+monitoring/                      Grafana dashboard, Loki + Alloy (central logging)
 docs/                            diagrams
 docker-compose.yml, .env.example development environment
 ```
