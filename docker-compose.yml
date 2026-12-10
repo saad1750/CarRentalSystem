@@ -12,6 +12,14 @@ x-service-defaults: &service-defaults
     ASPNETCORE_URLS: http://+:8080
     # Opret testdata ved første opstart (se "Testdata" i DOCKER.md). Sæt false i produktion.
     Database__SeedTestData: ${SEED_TEST_DATA:-true}
+    # Logging: én JSON-linje pr. log, så Loki kan læse LogLevel, Category og Message
+    # (samme som i Kubernetes, se kubernetes/config/configmap.yaml).
+    Logging__Console__FormatterName: json
+    Logging__Console__FormatterOptions__TimestampFormat: "yyyy-MM-ddTHH:mm:ss.fffZ"
+    Logging__Console__FormatterOptions__UseUtcTimestamp: "true"
+    Logging__LogLevel__Default: Information
+    Logging__LogLevel__Microsoft: Warning
+    Logging__LogLevel__System: Warning
 
 x-db-defaults: &db-defaults
   image: postgres:16-alpine
@@ -199,6 +207,46 @@ services:
     depends_on:
       ollama: { condition: service_started }
 
+  # ===================== Central logging (Loki, Alloy, Grafana) =====================
+
+  # Loki gemmer loggene fra alle containere ét sted.
+  loki:
+    image: grafana/loki:3.3.2
+    restart: unless-stopped
+    networks: [carrental-net]
+    command: ["-config.file=/etc/loki/loki.yaml"]
+    volumes:
+      - ./monitoring/docker/loki.yaml:/etc/loki/loki.yaml:ro
+      - loki-data:/loki
+
+  # Alloy læser loggene fra alle carrental-containere via Docker og sender dem til Loki.
+  alloy:
+    image: grafana/alloy:v1.5.1
+    restart: unless-stopped
+    networks: [carrental-net]
+    command: ["run", "/etc/alloy/config.alloy", "--storage.path=/var/lib/alloy/data"]
+    volumes:
+      - ./monitoring/docker/alloy.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      loki: { condition: service_started }
+
+  # Grafana viser loggene: http://localhost:6030 → Dashboards → Car Rental → logs.
+  grafana:
+    image: grafana/grafana:11.4.0
+    restart: unless-stopped
+    networks: [carrental-net]
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+    ports: ["${GRAFANA_PORT:-6030}:3000"]
+    volumes:
+      - ./monitoring/docker/grafana-datasources.yaml:/etc/grafana/provisioning/datasources/loki.yaml:ro
+      - ./monitoring/docker/grafana-dashboards.yaml:/etc/grafana/provisioning/dashboards/carrental.yaml:ro
+      - ./monitoring/docker/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      loki: { condition: service_started }
+
   # ===================== Databaser (én pr. service) =====================
 
   user-db:
@@ -267,3 +315,4 @@ volumes:
   payment-db-data:
   rabbitmq-data:
   ollama-data:
+  loki-data:

@@ -1,0 +1,44 @@
+// Grafana Alloy til Docker Compose: samler logs fra alle containere i projektet
+// "carrental" og sender dem til Loki. Svarer til monitoring/alloy-values.yaml i
+// Kubernetes, men læser loggene via Docker i stedet for Kubernetes API'et.
+
+// 1. Find alle containere.
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+}
+
+// 2. Kun vores egne containere, og samme label "app" som i Kubernetes (servicens navn),
+//    så de samme Loki-queries virker begge steder.
+discovery.relabel "containers" {
+  targets = []
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    regex         = "carrental"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "app"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+}
+
+// 3. Læs loggene fra containerne.
+loki.source.docker "containers" {
+  host           = "unix:///var/run/docker.sock"
+  targets        = discovery.docker.containers.targets
+  relabel_rules  = discovery.relabel.containers.rules
+  forward_to     = [loki.write.default.receiver]
+}
+
+// 4. Send til Loki.
+loki.write "default" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

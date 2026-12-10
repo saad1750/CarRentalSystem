@@ -135,6 +135,7 @@ dotnet ef migrations add AddSomething --project CarRental.CarService
 | GraphQL (Car Service, through the gateway) | http://localhost:6010/graphql |
 | RabbitMQ management | http://localhost:15672 (user/password from `.env`) |
 | Mailpit (all e-mails sent by the system) | http://localhost:8025 |
+| Grafana (logs from all services, Loki) | http://localhost:6030 (admin / password from `.env`) → Dashboards → Car Rental |
 
 **Test users** – all with the password `Test123!`:
 

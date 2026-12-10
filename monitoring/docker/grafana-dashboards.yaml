@@ -1,0 +1,8 @@
+# Indlæser dashboards fra monitoring/docker/dashboards når Grafana starter.
+apiVersion: 1
+providers:
+  - name: carrental
+    folder: Car Rental
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards

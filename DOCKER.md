@@ -33,6 +33,7 @@ docker compose down           # stop (tilføj -v for at slette DB-data)
 | **Frontend (Web)** | http://localhost:6020 |
 | API Gateway | http://localhost:6010/health – alle API'er under http://localhost:6010/api/... |
 | RabbitMQ UI | http://localhost:15672 (login fra `.env`) – se køer under *Queues* |
+| Grafana (logs) | http://localhost:6030 (admin / `GRAFANA_ADMIN_PASSWORD` fra `.env`) – Dashboards → Car Rental. Loki samler logs fra alle containere, Alloy henter dem via Docker |
 
 ## Vigtige designvalg
 
